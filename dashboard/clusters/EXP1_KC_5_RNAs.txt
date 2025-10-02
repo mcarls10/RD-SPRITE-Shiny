@@ -1,0 +1,3 @@
+RNA X 
+RNA Y
+RNA Z

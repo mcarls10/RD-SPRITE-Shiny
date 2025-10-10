@@ -1,20 +1,25 @@
 128up
 14-3-3epsilon
 14-3-3zeta
+18SrRNA (ALL)
 18SrRNA:CR41548
 18SrRNA:CR45838
 18SrRNA:CR45841
+28SrRNA (ALL)
 28SrRNA:CR45837
 28SrRNA:CR45844
+2SrRNA (ALL)
 2SrRNA:CR45836
 2SrRNA:CR45840
 2SrRNA:CR45843
 2SrRNA:CR45864
 5-HT1A
+5.8SrRNA (ALL)
 5.8SrRNA:CR40454
 5.8SrRNA:CR45839
 5.8SrRNA:CR45842
 5.8SrRNA:CR45852
+5SrRNA (ALL)
 5SrRNA:CR33353
 5SrRNA:CR33354
 5SrRNA:CR33355
@@ -111,6 +116,7 @@
 5SrRNA:CR33450
 5SrRNA:CR33451
 5SrRNA:CR33452
+7SLRNA (ALL)
 7SLRNA:CR32864
 7SLRNA:CR42652
 ABCD
@@ -178,7 +184,6 @@ CASK
 CCT1
 CCT2
 CCT3
-CCT3;CCT3
 CCT5
 CCT6
 CCT7
@@ -226,7 +231,6 @@ CG11883
 CG11970
 CG12004
 CG12065
-CG12065;CG12065
 CG12084
 CG12099
 CG12104
@@ -273,7 +277,7 @@ CG15784
 CG15912
 CG1637
 CG1640
-CG1646;CG1646
+CG1646
 CG16711
 CG1673
 CG16863
@@ -403,7 +407,7 @@ CG5708
 CG5726
 CG5728
 CG5745
-CG5745;ROO_I-int,LTR,Pao,ROO_I-int_dup645
+CG5745;ROO_I-int,LTR,Pao
 CG5746
 CG5789
 CG5850
@@ -433,7 +437,7 @@ CG6833
 CG6845
 CG6891
 CG6903
-CG6972;CG6972
+CG6972
 CG7006
 CG7028
 CG7029
@@ -550,14 +554,14 @@ Cyp6d4
 CysRS
 Cyt-b5
 DCTN1-p150
-DM297_I-int,LTR,Gypsy,DM297_I-int_dup104
-DMRT1C,LINE,R1,DMRT1C_dup12
-DNAREP1_DM,RC,Helitron,DNAREP1_DM_dup3203
+DM297_I-int,LTR,Gypsy
+DMRT1C,LINE,R1
+DNAREP1_DM,RC,Helitron
 DNAlig1
 DNApol-alpha180
 DNApol-epsilon255
 DNApol-zeta
-DOC3_DM,LINE,Jockey,DOC3_DM_dup281
+DOC3_DM,LINE,Jockey
 DUBAI
 Dab
 Dap160
@@ -644,21 +648,19 @@ GlyP
 Gp150
 Gp210
 Gp93
-Gp93;Gp93
 Gprk2
 Gr94a
 GstE6
 GstO3
 Gyf
 Gyg
-Gypsy12_LTR,LTR,Gypsy,Gypsy12_LTR_dup197
-Gypsy12_LTR,LTR,Gypsy,Gypsy12_LTR_dup198
-Gypsy6A_LTR,LTR,Gypsy,Gypsy6A_LTR_dup31
-Gypsy8_I-int,LTR,Gypsy,Gypsy8_I-int_dup178
-Gypsy_I-int,LTR,Gypsy,Gypsy_I-int_dup80
+Gypsy12_LTR,LTR,Gypsy
+Gypsy6A_LTR,LTR,Gypsy
+Gypsy8_I-int,LTR,Gypsy
+Gypsy_I-int,LTR,Gypsy
 HDAC4
 HERC2
-HETA,LINE,Jockey,HETA_dup102
+HETA,LINE,Jockey
 HUWE1
 Haspin
 Hat1
@@ -670,7 +672,6 @@ Hers
 Hex-A
 Hipk
 His2Av
-His2Av;His2Av
 His3.3B
 HmgD
 HmgZ
@@ -696,10 +697,10 @@ Hsp70Bc
 Hsp83
 Hydr1
 Hydr2
-IDEFIX_I-int,LTR,Gypsy,IDEFIX_I-int_dup28
+IDEFIX_I-int,LTR,Gypsy
 IP3K2
 ITP
-I_DM,LINE,I,I_DM_dup33
+I_DM,LINE,I
 Ide
 Idgf3
 Idh
@@ -713,7 +714,7 @@ Impbeta11
 InR
 Ino80
 Inos
-Invader2_I-int,LTR,Gypsy,Invader2_I-int_dup27
+Invader2_I-int,LTR,Gypsy
 Ip259;RpS27A
 Ir41a
 Irbp18
@@ -738,18 +739,7 @@ LKRSDH
 LPCAT
 LRP1
 LRR
-LSU-rRNA_Dme,rRNA,rRNA,LSU-rRNA_Dme_dup1
-LSU-rRNA_Dme,rRNA,rRNA,LSU-rRNA_Dme_dup33
-LSU-rRNA_Dme,rRNA,rRNA,LSU-rRNA_Dme_dup34
-LSU-rRNA_Dme,rRNA,rRNA,LSU-rRNA_Dme_dup36
-LSU-rRNA_Dme,rRNA,rRNA,LSU-rRNA_Dme_dup38
-LSU-rRNA_Dme,rRNA,rRNA,LSU-rRNA_Dme_dup39
-LSU-rRNA_Dme,rRNA,rRNA,LSU-rRNA_Dme_dup40
-LSU-rRNA_Dme,rRNA,rRNA,LSU-rRNA_Dme_dup42
-LSU-rRNA_Dme,rRNA,rRNA,LSU-rRNA_Dme_dup44
-LSU-rRNA_Dme,rRNA,rRNA,LSU-rRNA_Dme_dup45
-LSU-rRNA_Dme,rRNA,rRNA,LSU-rRNA_Dme_dup48
-LSU-rRNA_Dme,rRNA,rRNA,LSU-rRNA_Dme_dup50
+LSU-rRNA_Dme,rRNA,rRNA
 LTV1
 Lac
 Lam
@@ -760,7 +750,7 @@ LanB2
 Larp4B
 Ldh
 Lerp
-Lis-1;Lis-1
+Lis-1
 Lk6
 Lon
 Lpin
@@ -770,13 +760,10 @@ Lsd-2
 Ltn1
 LysRS
 MAPk-Ak2
-MAX_I-int,LTR,Pao,MAX_I-int_dup47
-MDG1_I-int,LTR,Gypsy,MDG1_I-int_dup154
-MDG1_I-int,LTR,Gypsy,MDG1_I-int_dup71
-MDG1_I-int,LTR,Gypsy,MDG1_I-int_dup74
-MDG3_I-int,LTR,Gypsy,MDG3_I-int_dup30
-MDG3_I-int,LTR,Gypsy,MDG3_I-int_dup31
-MDG3_LTR,LTR,Gypsy,MDG3_LTR_dup23
+MAX_I-int,LTR,Pao
+MDG1_I-int,LTR,Gypsy
+MDG3_I-int,LTR,Gypsy
+MDG3_LTR,LTR,Gypsy
 MED19
 MED26
 MED31;slx1
@@ -871,13 +858,12 @@ PAN2
 PCNA
 PGAP3
 PH4alphaEFB
-PH4alphaEFB;PH4alphaEFB
 PHGPx
 PMCA
 PPP1R15
 PR-Set7
 PRAS40
-PROTOP_A,DNA,P,PROTOP_A_dup370
+PROTOP_A,DNA,P
 Pabp2
 Paics
 Pak3
@@ -893,9 +879,8 @@ Pdcd4
 Pde11
 Pdhb
 Pdi
-Pdk1;Pdk1
+Pdk1
 Pect
-Pect;Pect
 Pen
 Pep
 Pex19
@@ -929,22 +914,21 @@ Psa
 Psc
 Ptip
 Ptp10D
-Ptp10D;Ptp10D
 Ptp4E
 Ptp61F
 Pvr
 Pxn
 Pxt
 PyK
-R1_DM,LINE,R1,R1_DM_dup466
+R1_DM,LINE,R1
 RASSF8
 REG
 REPTOR
 RNaseMRP:RNA
 RNaseP:RNA
 RNaseZ
-ROOA_I-int,LTR,Pao,ROOA_I-int_dup53
-ROO_I-int,LTR,Pao,ROO_I-int_dup55
+ROOA_I-int,LTR,Pao
+ROO_I-int,LTR,Pao
 Rab1
 Rab2
 Rab35
@@ -974,7 +958,6 @@ RhoBTB
 RhoGAP71E
 RhoGAP92B
 RhoGDI
-RhoGDI;RhoGDI
 RhoGEF2
 Rm62
 RnrL
@@ -999,7 +982,6 @@ RpL23A
 RpL24
 RpL24-like
 RpL26
-RpL26;RpL26
 RpL27
 RpL27A
 RpL28
@@ -1048,7 +1030,6 @@ RpS28b
 RpS29
 RpS3
 RpS30
-RpS30;RpS30
 RpS3A
 RpS4
 RpS5a
@@ -1068,7 +1049,6 @@ Rtnl1
 S6k
 S6kII
 SCAR
-SCAR;SCAR
 SCOT
 SERCA
 SF1
@@ -1080,10 +1060,7 @@ SNF4Agamma
 SPARC
 SREBP
 SRPK
-SSU-rRNA_Dme,rRNA,rRNA,SSU-rRNA_Dme_dup15
-SSU-rRNA_Dme,rRNA,rRNA,SSU-rRNA_Dme_dup17
-SSU-rRNA_Dme,rRNA,rRNA,SSU-rRNA_Dme_dup18
-SSU-rRNA_Dme,rRNA,rRNA,SSU-rRNA_Dme_dup20
+SSU-rRNA_Dme,rRNA,rRNA
 Sac1
 Sam-S
 Sc2
@@ -1115,7 +1092,7 @@ Smg5
 Smg6
 Smox
 Smr
-Smr;ROO_I-int,LTR,Pao,ROO_I-int_dup898
+Smr;ROO_I-int,LTR,Pao
 Smurf
 Smyd5
 Snap25
@@ -1144,7 +1121,7 @@ Srp54k
 Srp68
 SsRbeta
 Ssdp
-Ssdp;HMSBEAGLE_I-int,LTR,Gypsy,HMSBEAGLE_I-int_dup284
+Ssdp;HMSBEAGLE_I-int,LTR,Gypsy
 Stt3B
 Su(H)
 Su(Tpl)
@@ -1156,14 +1133,14 @@ Sur-8
 Svil
 Swip-1
 Syx1A
-TC1_DM,DNA,TcMar-Tc1,TC1_DM_dup54
+TC1_DM,DNA,TcMar-Tc1
 TER94
 TFAM
 THADA
 TM9SF2
 TM9SF3
 TMEM216
-TRANSIB3,DNA,CMC-Transib,TRANSIB3_dup92
+TRANSIB3,DNA,CMC-Transib
 TTLL4A
 Taf1
 Taf4
@@ -1195,7 +1172,6 @@ Tor
 Tpc1
 Tpi
 Trf2
-Trf2;Trf2
 Trx-2
 Ts
 Tsp42Ed
@@ -1243,7 +1219,7 @@ Xbp1
 Xrp1
 Ykt6
 Ythdc1
-ZAM_I-int,LTR,Gypsy,ZAM_I-int_dup22
+ZAM_I-int,LTR,Gypsy
 Zn72D
 Zw
 aPKC
@@ -1262,6 +1238,7 @@ ap
 aqz
 ari-1
 arm
+asRNA (ALL)
 asRNA:CR31144
 asRNA:CR43723
 asRNA:CR43933
@@ -1375,7 +1352,6 @@ eEF1delta
 eEF1gamma
 eEF2
 eEF5
-eEF5;eEF5
 eIF1A
 eIF2Bepsilon
 eIF2D
@@ -1420,7 +1396,7 @@ fru
 fs(1)h
 ftz-f1
 galla-2
-gammaCOP;gammaCOP
+gammaCOP
 gammaTub23C
 garz
 gce
@@ -1441,6 +1417,7 @@ hdc
 hdly
 her
 hop
+hpRNA (ALL)
 hpRNA:CR18854
 hpRNA:CR46342
 hts
@@ -1551,7 +1528,7 @@ lncRNA:CR46258
 lncRNA:CR46451
 lncRNA:CR46472
 lncRNA:CR46481
-lncRNA:CR46481;DM297_I-int,LTR,Gypsy,DM297_I-int_dup74
+lncRNA:CR46481;DM297_I-int,LTR,Gypsy
 lncRNA:CR46482
 lncRNA:CR46483
 lncRNA:CR46488
@@ -1609,6 +1586,7 @@ msl-1
 msps
 mt:lrRNA
 mt:srRNA
+mt:tRNA (ALL)
 mt:tRNA:Ala-TGC
 mt:tRNA:Arg-TCG
 mt:tRNA:Cys-GCA
@@ -1663,12 +1641,13 @@ porin
 ppan
 prage
 prc
+pre-rRNA (ALL)
 pre-rRNA:CR45845
 pre-rRNA:CR45846
 pre-rRNA:CR45847
 pre-rRNA:CR45856
-pre-rRNA:CR45856;LSU-rRNA_Dme,rRNA,rRNA,LSU-rRNA_Dme_dup42
-pre-rRNA:CR45856;SSU-rRNA_Dme,rRNA,rRNA,SSU-rRNA_Dme_dup16
+pre-rRNA:CR45856;LSU-rRNA_Dme,rRNA,rRNA
+pre-rRNA:CR45856;SSU-rRNA_Dme,rRNA,rRNA
 psq
 ptc
 puc
@@ -1698,6 +1677,7 @@ rux
 salm
 sbb
 sbr
+scaRNA (ALL)
 scaRNA:MeU2-C41
 scaRNA:MeU2-C41;lds
 scaRNA:MeU2-G25;mask
@@ -1726,26 +1706,34 @@ slmb
 smg
 smid
 smt3
-smt3;MDG1_I-int,LTR,Gypsy,MDG1_I-int_dup3
+smt3;MDG1_I-int,LTR,Gypsy
+snRNA (ALL)
 snRNA:7SK
+snRNA:7SK (ALL)
 snRNA:7SKa
 snRNA:LU
+snRNA:LU (ALL)
 snRNA:LU;FASN2
+snRNA:U1 (ALL)
 snRNA:U11
+snRNA:U11 (ALL)
 snRNA:U1:21D
 snRNA:U1:82Eb
 snRNA:U1:95Ca
 snRNA:U1:95Cb
 snRNA:U1:95Cc
 snRNA:U1:95Cc;CG34355
+snRNA:U2 (ALL)
 snRNA:U2:14B
 snRNA:U2:34ABa
 snRNA:U2:34ABb
 snRNA:U2:34ABc
 snRNA:U2:38ABa
 snRNA:U2:38ABb
+snRNA:U4 (ALL)
 snRNA:U4:38AB
 snRNA:U4:39B
+snRNA:U5 (ALL)
 snRNA:U5:14B
 snRNA:U5:23D
 snRNA:U5:23D;FASN2
@@ -1754,15 +1742,19 @@ snRNA:U5:35D
 snRNA:U5:38ABa
 snRNA:U5:38ABb
 snRNA:U5:63BC
+snRNA:U6 (ALL)
 snRNA:U6:96Aa
 snRNA:U6:96Ab
 snRNA:U6:96Ac
 snRNA:U6atac
 snRNA:U7
+snRNA:U7 (ALL)
 snRNA:U7;Eip63E
+snmRNA (ALL)
 snmRNA:158
 snmRNA:CR43603
 snmRNA:CR43701
+snoRNA (ALL)
 snoRNA:185
 snoRNA:229
 snoRNA:2R:9445205
@@ -2001,6 +1993,7 @@ su(f)
 sub
 swm
 sxc
+tRNA (ALL)
 tRNA:Ala-AGC-1-1
 tRNA:Ala-AGC-2-1
 tRNA:Ala-AGC-2-10

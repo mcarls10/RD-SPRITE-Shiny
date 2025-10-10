@@ -47,7 +47,7 @@ app_ui = ui.page_fluid(
             )
         ),
 
-
+        ui.br(),
         ui.layout_columns(
             ui.panel_well(
                 ui.h4("Batch selection"),
@@ -70,23 +70,29 @@ app_ui = ui.page_fluid(
             )
         ),
 
+        # Run Analysis button row
+        ui.div(
+            ui.input_action_button("run_rna_rna", "Run Analysis", class_="btn-primary"),
+            style="text-align:center; margin-bottom: 1rem;"
+        ),
+
         # Heatmaps row (two adjacent boxes, evenly split)
         ui.layout_columns(
             ui.panel_well(
-                ui.h4("Heatmap 1 (placeholder)"),
-                "Left heatmap will go here"
+                ui.h4("Heatmap 1"),
+                ui.output_ui("heatmap1_ui")  # <- dynamic placeholder
             ),
             ui.panel_well(
-                ui.h4("Heatmap 2 (placeholder)"),
-                "Right heatmap will go here"
+                ui.h4("Heatmap 2"),
+                ui.output_ui("heatmap2_ui")  # <- dynamic placeholder
             )
-        ),
+        ),  
 
         # Subtraction matrix row (centered)
         ui.div(
             ui.panel_well(
-                ui.h4("Subtraction Matrix (placeholder)"),
-                "Subtraction matrix will go here"
+                ui.h4("Subtraction Matrix"),
+                ui.output_ui("subtraction_ui")  # <- dynamic placeholder
             ),
             style="text-align:center;"
         )
@@ -175,6 +181,7 @@ def server(input, output, session):
         "Batch 2 Female (10)": os.path.join(rna_dir, "EXP2_KC_10_RNAs.txt")
     }
 
+
     # ---------------------------------------------
     # Show warning if more than 2 batches selected
     # ---------------------------------------------
@@ -221,5 +228,87 @@ def server(input, output, session):
             choices=choices,  # list of strings
             multiple=True
         )
+
+    from all_RNA_RNA_outputs import main as rna_main  # import your integrated script
+    from pathlib import Path
+    
+    # -------------------------
+    # Run analysis only on button click
+    # -------------------------
+    @reactive.event(input.run_rna_rna)
+    def run_rna_rna_analysis():
+        try: 
+            selected_batches = list(input.batch_select())
+            selected_rnas = list(input.rna_select())
+
+            # safety checks
+            if not selected_batches or not selected_rnas or len(selected_batches) > 2:
+                print("⚠️ Invalid input: must select 1–2 batches and at least one RNA.")
+                return None
+
+            out_dir = "./figures"
+            Path(out_dir).mkdir(exist_ok=True)
+
+            print(f"▶ Running RNA–RNA analysis for batches: {selected_batches}")
+            rna_main(selected_rnas, selected_batches, out_dir)
+
+            # return batches so downstream outputs can react
+            return selected_batches
+        except:
+            print("error")
+    # -------------------------
+    # Create reactive handle for last run
+    # -------------------------
+    @reactive.Calc
+    def last_run():
+        return run_rna_rna_analysis()
+
+    # -------------------------
+    # Heatmap 1
+    # -------------------------
+    @output
+    @render.ui
+    def heatmap1_ui():
+        batches = last_run()
+        if not batches:
+            return ""
+        img_path = Path("./figures") / f"{batches[0]}_ice+log.png"
+        if img_path.exists():
+            with open(img_path, "rb") as f:
+                b64_img = base64.b64encode(f.read()).decode()
+            return ui.tags.img(src=f"data:image/png;base64,{b64_img}", width="400px")
+        return ui.p("(No image found for first batch)")
+
+    # -------------------------
+    # Heatmap 2
+    # -------------------------
+    @output
+    @render.ui
+    def heatmap2_ui():
+        batches = last_run()
+        if not batches or len(batches) < 2:
+            return ""
+        img_path = Path("./figures") / f"{batches[1]}_ice+log.png"
+        if img_path.exists():
+            with open(img_path, "rb") as f:
+                b64_img = base64.b64encode(f.read()).decode()
+            return ui.tags.img(src=f"data:image/png;base64,{b64_img}", width="400px")
+        return ui.p("(No image found for second batch)")
+
+    # -------------------------
+    # Subtraction Matrix
+    # -------------------------
+    @output
+    @render.ui
+    def subtraction_ui():
+        batches = last_run()
+        if not batches or len(batches) < 2:
+            return ""
+        img_path = Path("./figures") / f"{batches[0]}_vs_{batches[1]}_subtraction.png"
+        if img_path.exists():
+            with open(img_path, "rb") as f:
+                b64_img = base64.b64encode(f.read()).decode()
+            return ui.tags.img(src=f"data:image/png;base64,{b64_img}", width="600px")
+        return ui.p("(No subtraction matrix image found)")
 
 app = App(app_ui, server)

@@ -5,6 +5,8 @@ import pandas as pd
 import numpy as np
 import seaborn as sns
 import matplotlib.pyplot as plt
+from io import BytesIO
+import base64
 from itertools import combinations
 from cooltools.lib.numutils import iterative_correction_symmetric
 
@@ -158,44 +160,54 @@ def subtraction_matrix(df1, df2):
     return df_sub, min_val, max_val
 
 
-def plot_heatmap(df, title, out_path, vmin=None, vmax=None, xticklabels=None, yticklabels=None, colorbar_label=None):
+def plot_heatmap(df, title, vmin=None, vmax=None,
+                 xticklabels=None, yticklabels=None, colorbar_label=None, cmap="coolwarm", center_zero=False,):
     plt.figure(figsize=(10, 8))
     sns.set(font_scale=1)
     ax = sns.heatmap(
         df,
-        cmap="coolwarm",
+        cmap=cmap,
         xticklabels=xticklabels,
         yticklabels=yticklabels,
         annot=False,
         vmin=vmin,
         vmax=vmax,
+        center=0 if center_zero else None,
         cbar_kws={'label': colorbar_label} if colorbar_label else None,
     )
-    plt.title(title)
+    plt.title(title, fontsize=16, weight="bold", pad=20)
     plt.tight_layout()
-    plt.savefig(out_path, dpi=300)
+
+    # Save figure to memory instead of disk
+    buf = BytesIO()
+    plt.savefig(buf, format="png", dpi=300)
     plt.close()
+    buf.seek(0)
+
+    # Return raw bytes (or base64 string if preferred)
+    img_bytes = buf.read()
+    img_b64 = base64.b64encode(img_bytes).decode("utf-8")
+    return img_b64
 
 
-def run_rna_rna_plotting(RNA_labels, batch1, batch2=None, out_dir="./figures"):
-    """
-    Produce normalized and subtraction matrices + plots for one or two batches.
-    """
-    os.makedirs(out_dir, exist_ok=True)
-
+def run_rna_rna_plotting(RNA_labels, batch1, batch2=None):
     df1, stats1 = generate_rna_rna_matrix(batch1, RNA_labels)
     labels1, norm1, log1, max1, min1, max1_log = rna_rna_processing(batch1, RNA_labels, df1)
-    result = {"batch1_matrix": log1}
 
-    plot_heatmap(
+    img1_b64 = plot_heatmap(
         log1,
-        title=f"RNA-RNA Interactions {batch1} (ICE+log normalized)",
-        out_path=os.path.join(out_dir, f"{batch1}_ice+log.png"),
+        title=f"RNA-RNA Interactions {batch1}",
         vmin=0,
         vmax=1,
         xticklabels=labels1,
         yticklabels=labels1,
+        cmap="Blues"
     )
+
+    result = {
+        "batch1_matrix": log1,
+        "batch1_img": img1_b64,
+    }
 
     if batch2:
         df2, stats2 = generate_rna_rna_matrix(batch2, RNA_labels)
@@ -210,47 +222,40 @@ def run_rna_rna_plotting(RNA_labels, batch1, batch2=None, out_dir="./figures"):
 
         df_sub, sub_min, sub_max = subtraction_matrix(log1, log2)
 
-        plot_heatmap(
+        img2_b64 = plot_heatmap(
             log2,
-            title=f"RNA-RNA Interactions {batch2} (ICE+log normalized)",
-            out_path=os.path.join(out_dir, f"{batch2}_ice+log.png"),
+            title=f"RNA-RNA Interactions {batch2}",
             vmin=0,
             vmax=1,
             xticklabels=shared_labels,
             yticklabels=shared_labels,
+            cmap="Blues"
         )
 
-        plot_heatmap(
+        img_sub_b64 = plot_heatmap(
             df_sub,
             title=f"Differential RNA-RNA Interactions: {batch1} vs {batch2}",
-            out_path=os.path.join(out_dir, f"{batch1}_vs_{batch2}_subtraction.png"),
             vmin=sub_min,
             vmax=sub_max,
             xticklabels=shared_labels,
             yticklabels=shared_labels,
             colorbar_label=f'{batch1} − {batch2}',
+            cmap="RdBu",
+            center_zero=True
         )
 
         result.update({
             "batch2_matrix": log2,
+            "batch2_img": img2_b64,
             "subtraction_matrix": df_sub,
+            "subtraction_img": img_sub_b64,
         })
 
     return result
 
-def main(RNA_labels, batches, out_dir="./figures"):
-    """
-    Generate RNA-RNA interaction plots for 1 or 2 batches.
 
-    Parameters
-    ----------
-    RNA_labels : list of str
-        List of RNAs to include.
-    batches : list of str
-        One or two batch names.
-    out_dir : str
-        Directory to save plots.
-    """
+
+def main(RNA_labels, batches):
     if not isinstance(batches, list) or len(batches) == 0:
         raise ValueError("batches must be a list of 1 or 2 batch names.")
     if len(batches) > 2:
@@ -259,4 +264,5 @@ def main(RNA_labels, batches, out_dir="./figures"):
     batch1 = batches[0]
     batch2 = batches[1] if len(batches) == 2 else None
 
-    run_rna_rna_plotting(RNA_labels, batch1, batch2, out_dir)
+    result = run_rna_rna_plotting(RNA_labels, batch1, batch2)
+    return result

@@ -6,6 +6,25 @@ with open("img/fake_logo.png", "rb") as f:
 b64_img = base64.b64encode(img_data).decode()
 
 app_ui = ui.page_fluid(
+    ui.tags.style("""
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue",
+            "Inter", "Roboto", "Arial", sans-serif;
+        }
+        h3, h4 {
+            font-weight: 600;
+        }
+        .btn-primary {
+            font-size: 16px;
+            font-weight: 500;
+        }
+        .well {
+        background-color: #F2F7FC;
+        border-radius: 10px;
+        border: 1px solid #ddd;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+    """),
     ui.navset_tab(  
 # --- Tab A: Welcome ---
         ui.nav_panel(
@@ -34,17 +53,25 @@ app_ui = ui.page_fluid(
                 )
             )
         ),
-        
+
+####################################  RNA ############################################   
         
     ui.nav_panel(
         "RNA-RNA Contacts",
         # Top instruction panel
+        ui.br(),
         ui.panel_well(
             ui.h3("Instructions"),
             ui.p(
-                "Use the controls below to select batches and RNAs. "
-                "Heatmaps and subtraction matrix will appear after processing."
-            )
+                "Use the controls below to select up to 2 batches and your RNAs of interest. "
+                "Not every batch contains clusters for every RNA, so the list below will only populate with those found in at least one of the samples you've selected. "
+                "Subtraction matrices will only populate with RNA present in both selected datasets."
+            ),
+            ui.p("Heatmaps and subtraction matrix will appear after processing."), 
+            ui.p("We recommend samples from",
+                 ui.strong(" Batch 1 "),
+                 "for RNA-RNA contact matrices due to superior read depth. For more information about each dataset, please see Supplemental Figure X from our ",
+                 ui.a("manuscript.", href="https://academic.oup.com/g3journal/issue/15/9", target="_blank"))
         ),
 
         ui.br(),
@@ -75,33 +102,14 @@ app_ui = ui.page_fluid(
             ui.input_action_button("run_rna_rna", "Run Analysis", class_="btn-primary"),
             style="text-align:center; margin-bottom: 1rem;"
         ),
-
-        # Heatmaps row (two adjacent boxes, evenly split)
-        ui.layout_columns(
-            ui.panel_well(
-                ui.h4("Heatmap 1"),
-                ui.output_ui("heatmap1_ui")  # <- dynamic placeholder
-            ),
-            ui.panel_well(
-                ui.h4("Heatmap 2"),
-                ui.output_ui("heatmap2_ui")  # <- dynamic placeholder
-            )
-        ),  
-
-        # Subtraction matrix row (centered)
-        ui.div(
-            ui.panel_well(
-                ui.h4("Subtraction Matrix"),
-                ui.output_ui("subtraction_ui")  # <- dynamic placeholder
-            ),
-            style="text-align:center;"
-        )
+        ui.output_ui("heatmap_panels")
     ),
 
 ####################################  DNA ############################################
 
         ui.nav_panel(
         "RNA-DNA Contacts",
+        ui.br(),
         # Top instruction panel
         ui.panel_well(
             ui.h3("Instructions"),
@@ -117,6 +125,7 @@ app_ui = ui.page_fluid(
         ),
 
         # Control panel row (two columns, evenly split)
+        ui.br(),
         ui.layout_columns(
             ui.panel_well(
                 ui.h4("Batch selection"),
@@ -250,10 +259,9 @@ def server(input, output, session):
             Path(out_dir).mkdir(exist_ok=True)
 
             print(f"▶ Running RNA–RNA analysis for batches: {selected_batches}")
-            rna_main(selected_rnas, selected_batches, out_dir)
+            result = rna_main(selected_rnas, selected_batches)
+            return result
 
-            # return batches so downstream outputs can react
-            return selected_batches
         except:
             print("error")
     # -------------------------
@@ -262,53 +270,72 @@ def server(input, output, session):
     @reactive.Calc
     def last_run():
         return run_rna_rna_analysis()
-
-    # -------------------------
-    # Heatmap 1
-    # -------------------------
+    
     @output
     @render.ui
-    def heatmap1_ui():
-        batches = last_run()
-        if not batches:
-            return ""
-        img_path = Path("./figures") / f"{batches[0]}_ice+log.png"
-        if img_path.exists():
-            with open(img_path, "rb") as f:
-                b64_img = base64.b64encode(f.read()).decode()
-            return ui.tags.img(src=f"data:image/png;base64,{b64_img}", width="400px")
-        return ui.p("(No image found for first batch)")
+    def heatmap_panels():
+        result = last_run()
+        if not result:
+            return ui.p("")  # nothing visible until analysis runs
 
-    # -------------------------
-    # Heatmap 2
-    # -------------------------
-    @output
-    @render.ui
-    def heatmap2_ui():
-        batches = last_run()
-        if not batches or len(batches) < 2:
-            return ""
-        img_path = Path("./figures") / f"{batches[1]}_ice+log.png"
-        if img_path.exists():
-            with open(img_path, "rb") as f:
-                b64_img = base64.b64encode(f.read()).decode()
-            return ui.tags.img(src=f"data:image/png;base64,{b64_img}", width="400px")
-        return ui.p("(No image found for second batch)")
+        # Detect number of batches based on what result contains
+        has_batch2 = "batch2_img" in result and result["batch2_img"]
 
-    # -------------------------
-    # Subtraction Matrix
-    # -------------------------
-    @output
-    @render.ui
-    def subtraction_ui():
-        batches = last_run()
-        if not batches or len(batches) < 2:
-            return ""
-        img_path = Path("./figures") / f"{batches[0]}_vs_{batches[1]}_subtraction.png"
-        if img_path.exists():
-            with open(img_path, "rb") as f:
-                b64_img = base64.b64encode(f.read()).decode()
-            return ui.tags.img(src=f"data:image/png;base64,{b64_img}", width="600px")
-        return ui.p("(No subtraction matrix image found)")
+        # Always render Heatmap 1
+        panels = [
+            ui.panel_well(
+                ui.h4("Heatmap 1"),
+                ui.div(
+                    ui.tags.img(
+                        src=f"data:image/png;base64,{result.get('batch1_img', '')}",
+                        width="600px",
+                        style="border:1px solid #ccc; border-radius:8px;"
+                    ),
+                    style="display:flex; justify-content:center; align-items:center; margin-top:10px;"
+                )
+            )
+        ]
+
+        # Add Heatmap 2 if present
+        if has_batch2:
+            panels.append(
+                ui.panel_well(
+                    ui.h4("Heatmap 2"),
+                    ui.div(
+                        ui.tags.img(
+                            src=f"data:image/png;base64,{result.get('batch2_img', '')}",
+                            width="600px",
+                            style="border:1px solid #ccc; border-radius:8px;"
+                        ),
+                        style="display:flex; justify-content:center; align-items:center; margin-top:10px;"
+                    )
+                )
+            )
+
+        # Build the column layout dynamically
+        content = [ui.layout_columns(*panels)]
+
+        # Add subtraction matrix only if batch2 exists
+        if has_batch2 and "subtraction_img" in result and result["subtraction_img"]:
+            content.append(ui.br())
+            content.append(
+                ui.div(
+                    ui.panel_well(
+                        ui.h4("Subtraction Matrix"),
+                        ui.div(
+                            ui.tags.img(
+                                src=f"data:image/png;base64,{result['subtraction_img']}",
+                                width="1200px",
+                                style="border:1px solid #ccc; border-radius:8px;"
+                            ),
+                            style="display:flex; justify-content:center; align-items:center; margin-top:10px;"
+                        )
+                    ),
+                    style="text-align:center;"
+                )
+            )
+
+        return ui.div(*content)
+
 
 app = App(app_ui, server)

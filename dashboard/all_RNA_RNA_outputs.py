@@ -161,7 +161,7 @@ def subtraction_matrix(df1, df2):
 
 
 def plot_heatmap(df, title, vmin=None, vmax=None,
-                 xticklabels=None, yticklabels=None, colorbar_label=None, cmap="coolwarm", center_zero=False,):
+                 xticklabels=None, yticklabels=None, colorbar_label=None, cmap="coolwarm", center_zero=False, sub_label_1=None, sub_label_2=None):
     plt.figure(figsize=(10, 8))
     sns.set(font_scale=1)
     ax = sns.heatmap(
@@ -175,6 +175,11 @@ def plot_heatmap(df, title, vmin=None, vmax=None,
         center=0 if center_zero else None,
         cbar_kws={'label': colorbar_label} if colorbar_label else None,
     )
+    cbar = ax.collections[0].colorbar
+    if sub_label_1 is not None and sub_label_2 is not None:
+        cbar.set_ticklabels([sub_label_2, sub_label_1])
+        cbar.set_ticks([vmin, vmax])
+
     plt.title(title, fontsize=16, weight="bold", pad=20)
     plt.tight_layout()
 
@@ -193,12 +198,11 @@ def plot_heatmap(df, title, vmin=None, vmax=None,
 def run_rna_rna_plotting(RNA_labels, batch1, batch2=None):
     df1, stats1 = generate_rna_rna_matrix(batch1, RNA_labels)
     labels1, norm1, log1, max1, min1, max1_log = rna_rna_processing(batch1, RNA_labels, df1)
-
     img1_b64 = plot_heatmap(
-        log1,
+        norm1,
         title=f"RNA-RNA Interactions {batch1}",
         vmin=0,
-        vmax=1,
+        vmax=max1,
         xticklabels=labels1,
         yticklabels=labels1,
         cmap="Blues"
@@ -223,12 +227,12 @@ def run_rna_rna_plotting(RNA_labels, batch1, batch2=None):
         df_sub, sub_min, sub_max = subtraction_matrix(log1, log2)
 
         img2_b64 = plot_heatmap(
-            log2,
+            norm2,
             title=f"RNA-RNA Interactions {batch2}",
             vmin=0,
-            vmax=1,
-            xticklabels=shared_labels,
-            yticklabels=shared_labels,
+            vmax=max2,
+            xticklabels=labels2,
+            yticklabels=labels2,
             cmap="Blues"
         )
 
@@ -239,9 +243,10 @@ def run_rna_rna_plotting(RNA_labels, batch1, batch2=None):
             vmax=sub_max,
             xticklabels=shared_labels,
             yticklabels=shared_labels,
-            colorbar_label=f'{batch1} − {batch2}',
             cmap="RdBu",
-            center_zero=True
+            center_zero=True,
+            sub_label_1=batch1,
+            sub_label_2=batch2
         )
 
         result.update({

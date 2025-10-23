@@ -1289,7 +1289,6 @@ sle
 sli
 slim
 smt3
-snRNA (ALL)
 snRNA:7SK
 snRNA:7SK (ALL)
 snRNA:7SKa

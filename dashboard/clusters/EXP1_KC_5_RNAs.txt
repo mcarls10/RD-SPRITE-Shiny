@@ -763,7 +763,6 @@ sip3
 skd
 sli
 smid
-snRNA (ALL)
 snRNA:7SK
 snRNA:7SK (ALL)
 snRNA:7SKa

@@ -87,7 +87,7 @@ def main():
     # Add the general RNA categories
     general_rnas = [
         "18SrRNA", "28SrRNA", "2SrRNA", "5.8SrRNA", "5SrRNA", "7SLRNA",
-        "asRNA", "hpRNA", "mt:tRNA", "pre-rRNA", "scaRNA", "snRNA",
+        "asRNA", "hpRNA", "mt:tRNA", "pre-rRNA", "scaRNA",
         "snRNA:7SK", "snRNA:LU", "snRNA:U1", "snRNA:U2",
         "snRNA:U4", "snRNA:U5", "snRNA:U6", "snRNA:U7", "snmRNA",
         "snoRNA", "tRNA"

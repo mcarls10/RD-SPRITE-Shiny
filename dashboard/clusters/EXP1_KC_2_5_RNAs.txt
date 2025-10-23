@@ -1707,7 +1707,6 @@ smg
 smid
 smt3
 smt3;MDG1_I-int,LTR,Gypsy
-snRNA (ALL)
 snRNA:7SK
 snRNA:7SK (ALL)
 snRNA:7SKa

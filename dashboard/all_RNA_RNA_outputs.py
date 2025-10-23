@@ -60,6 +60,8 @@ def generate_rna_rna_matrix(batch, RNA_labels):
     compiled_patterns = []
     for label in RNA_labels:
         # Strip " (ALL)" if present
+        if label == "U1 (ALL)":
+            label == "U1:"
         clean_label = label.replace(" (ALL)", "").strip()
         if ";" in clean_label:
             # Split by semicolon and compile each separately
@@ -67,6 +69,7 @@ def generate_rna_rna_matrix(batch, RNA_labels):
             compiled_patterns.append(sub_labels)
         else:
             compiled_patterns.append(re.compile(clean_label))
+
 
     print(f"Prepared {len(compiled_patterns)} RNA regex patterns (some may be multi-part).")
 
@@ -149,7 +152,7 @@ def match_labels(df1, df2, labels1, labels2):
     return shared_labels, df1, df2
 
 
-def subtraction_matrix(df1, df2):
+def subtraction_matrix(df1, df2): 
     df_sub = df1 - df2
     max_val = df_sub.max().max()
     min_val = df_sub.min().min()
@@ -196,8 +199,15 @@ def plot_heatmap(df, title, vmin=None, vmax=None,
 
 
 def run_rna_rna_plotting(RNA_labels, batch1, batch2=None):
+    #restricting order so colormap is always red female and blue male
+    if "Female" in batch1 and "Male" in batch2:
+        batch1, batch2 = batch2,  batch1
     df1, stats1 = generate_rna_rna_matrix(batch1, RNA_labels)
     labels1, norm1, log1, max1, min1, max1_log = rna_rna_processing(batch1, RNA_labels, df1)
+    if "Male" in batch1:
+        cmap1="Blues"
+    else:
+        cmap1="Reds"
     img1_b64 = plot_heatmap(
         norm1,
         title=f"RNA-RNA Interactions {batch1}",
@@ -205,7 +215,7 @@ def run_rna_rna_plotting(RNA_labels, batch1, batch2=None):
         vmax=max1,
         xticklabels=labels1,
         yticklabels=labels1,
-        cmap="Blues"
+        cmap=cmap1
     )
 
     result = {
@@ -216,6 +226,10 @@ def run_rna_rna_plotting(RNA_labels, batch1, batch2=None):
     if batch2:
         df2, stats2 = generate_rna_rna_matrix(batch2, RNA_labels)
         labels2, norm2, log2, max2, min2, max2_log = rna_rna_processing(batch2, RNA_labels, df2)
+        if "Male" in batch2:
+            cmap2="Blues"
+        else:
+            cmap2="Reds"
 
         shared_labels, log1, log2 = match_labels(log1, log2, labels1, labels2)
         global_min = min(min1, min2)
@@ -225,7 +239,7 @@ def run_rna_rna_plotting(RNA_labels, batch1, batch2=None):
         log2 = (log2 - global_min) / (global_max - global_min)
 
         df_sub, sub_min, sub_max = subtraction_matrix(log1, log2)
-
+        
         img2_b64 = plot_heatmap(
             norm2,
             title=f"RNA-RNA Interactions {batch2}",
@@ -233,8 +247,15 @@ def run_rna_rna_plotting(RNA_labels, batch1, batch2=None):
             vmax=max2,
             xticklabels=labels2,
             yticklabels=labels2,
-            cmap="Blues"
+            cmap=cmap2
         )
+
+        if "Female" in batch1 and "Male" in batch2:
+            cmap_sub="RdBu"
+        elif "Male" in batch1 and "Female" in batch2:
+            cmap_sub="RdBu"
+        else: 
+            cmap_sub="PRGn"
 
         img_sub_b64 = plot_heatmap(
             df_sub,
@@ -243,7 +264,7 @@ def run_rna_rna_plotting(RNA_labels, batch1, batch2=None):
             vmax=sub_max,
             xticklabels=shared_labels,
             yticklabels=shared_labels,
-            cmap="RdBu",
+            cmap=cmap_sub,
             center_zero=True,
             sub_label_1=batch1,
             sub_label_2=batch2

@@ -134,16 +134,12 @@ app_ui = ui.page_fluid(
                     "Select batches:",
                     choices=["Batch 1 Male (2.5)", "Batch 1 Male (5)", "Batch 1 Female (2.5)", "Batch 1 Female (5)", "Batch 2 Male (5)", "Batch 2 Male (10)", "Batch 2 Female (5)", "Batch 2 Female (10)"],
                     selected=[]
-                )
-            ),
+                ),
+                ui.output_text("batch_message_dna")  # <-- new warning output
+                ),
             ui.panel_well(
                 ui.h4("RNA selection"),
-                ui.input_selectize(
-                    "rna_select_dna",
-                    "Select RNAs:",
-                    choices=["placeholder"],
-                    multiple=True
-                )
+                ui.output_ui("rna_select_dna_ui")    # <-- dynamically rendered input
             )
         ),
 
@@ -190,6 +186,16 @@ def server(input, output, session):
         "Batch 2 Female (10)": os.path.join(rna_dir, "EXP2_KC_10_RNAs.txt")
     }
 
+    batch_to_file_dna = {
+        "Batch 1 Male (2.5)": os.path.join(rna_dir, "EXP1_S2_2_5_RNA_DNA.txt"),
+        "Batch 1 Male (5)": os.path.join(rna_dir, "EXP1_S2_5_RNA_DNA.txt"),
+        "Batch 1 Female (2.5)": os.path.join(rna_dir, "EXP1_KC_2_5_RNA_DNA.txt"),
+        "Batch 1 Female (5)": os.path.join(rna_dir, "EXP1_KC_5_RNA_DNA.txt"),
+        "Batch 2 Male (5)": os.path.join(rna_dir, "EXP2_S2_5_RNA_DNA.txt"),
+        "Batch 2 Male (10)": os.path.join(rna_dir, "EXP2_S2_10_RNA_DNA.txt"),
+        "Batch 2 Female (5)": os.path.join(rna_dir, "EXP2_KC_5_RNA_DNA.txt"),
+        "Batch 2 Female (10)": os.path.join(rna_dir, "EXP2_KC_10_RNA_DNA.txt")
+    }
 
     # ---------------------------------------------
     # Show warning if more than 2 batches selected
@@ -336,6 +342,47 @@ def server(input, output, session):
             )
 
         return ui.div(*content)
+    
+    # --- Show warning if more than 2 batches selected ---
+    @output
+    @render.text
+    def batch_message_dna():
+        selected = input.batch_select_dna()
+        if len(selected) > 2:
+            return "⚠ You can only select a maximum of 2 batches."
+        return ""
+
+    # --- Reactive calculation for RNA choices (union of selected batches) ---
+    @reactive.Calc
+    def rna_choices_calc_dna():
+        selected_batches = input.batch_select_dna()
+
+        if not selected_batches:
+            return ["Choose batch(es) to select RNAs!"]
+
+        if len(selected_batches) > 2: 
+            return ["Too many batches selected!"]
+
+        rna_set = set()
+        for batch in selected_batches:
+            batch_file = batch_to_file_dna.get(batch)
+            if batch_file and os.path.exists(batch_file):
+                with open(batch_file, "r") as f:
+                    rnas = [line.strip() for line in f if line.strip()]
+                    rna_set.update(rnas)
+        return sorted(rna_set)
+
+    # --- Render RNA selectize input dynamically ---
+    @output
+    @render.ui
+    def rna_select_dna_ui():
+        choices = rna_choices_calc_dna()
+        return ui.input_selectize(
+            "rna_select_dna",
+            "Select RNAs:",
+            choices=choices,
+            multiple=True
+        )
 
 
 app = App(app_ui, server)

@@ -3,6 +3,8 @@ import base64
 import io
 import random
 from datetime import date
+import sys
+print("Python executable:", sys.executable)
 
 with open("img/fake_logo.png", "rb") as f:
     logo_img = f.read()

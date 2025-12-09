@@ -1,4 +1,8 @@
-faicons
-shiny
-seaborn
 pandas
+numpy
+seaborn
+matplotlib
+scipy
+shiny
+cooltools
+cooler

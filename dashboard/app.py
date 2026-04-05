@@ -4,6 +4,7 @@ import io
 import random
 from datetime import date
 import sys
+import pandas as pd
 print("Python executable:", sys.executable)
 
 with open("img/fake_logo.png", "rb") as f:
@@ -162,6 +163,48 @@ app_ui = ui.page_fluid(
         # --- Dynamic output area (hidden until analysis completes) ---
         ui.output_ui("bindcompare_output"),
     ),
+
+    ui.nav_panel(
+    "RNA Exploration",
+    ui.br(),
+
+    ui.panel_well(
+        ui.h3("RNA Exploration Tool"),
+
+        ui.h4("Batch selection"),
+        ui.input_checkbox_group(
+            "batch_select_explore",
+            "Select batch:",
+            choices=[
+                "Batch 1 Male (2.5)", "Batch 1 Male (5)",
+                "Batch 1 Female (2.5)", "Batch 1 Female (5)",
+                "Batch 2 Male (5)", "Batch 2 Male (10)",
+                "Batch 2 Female (5)", "Batch 2 Female (10)"
+            ],
+            selected=[]
+        ),
+
+        ui.output_text("batch_message_explore"),
+
+        ui.br(),
+
+        ui.h4("RNA selection"),
+        ui.output_ui("rna_select_explore_ui"),
+
+        ui.br(),
+
+        ui.div(
+            ui.input_action_button("run_rna_explore", "Run Analysis", class_="btn-primary"),
+            style="text-align:center;"
+        ),
+
+        ui.br(),
+
+        ui.output_ui("rna_explore_output")
+    )
+),
+
+
         ui.nav_menu(
             "More info:",
             ui.nav_control(
@@ -172,6 +215,7 @@ app_ui = ui.page_fluid(
             ),
         ),
         id="tab",  
+
     )  
 )
 
@@ -468,6 +512,129 @@ def server(input, output, session):
             buffer.seek(0)  # rewind to the start
             return buffer
         return None
+    
+    # =====================================================
+    # RNA Exploration Tool
+    # =====================================================
+
+    from rna_explorer import run_rna_interaction
+
+    @output
+    @render.text
+    def batch_message_explore():
+        selected = input.batch_select_explore()
+        if len(selected) > 1:
+            return "⚠ You can only select 1 batch."
+        return ""
+
+
+    @reactive.Calc
+    def rna_choices_calc_explore():
+        selected_batches = input.batch_select_explore()
+
+        if not selected_batches:
+            return ["Choose a batch first!"]
+
+        if len(selected_batches) > 1:
+            return ["Too many batches selected!"]
+
+        rna_set = set()
+
+        for batch in selected_batches:
+            batch_file = batch_to_file.get(batch)  # reuse existing mapping
+            if batch_file and os.path.exists(batch_file):
+                with open(batch_file, "r") as f:
+                    rnas = [line.strip() for line in f if line.strip()]
+                    rna_set.update(rnas)
+
+        return sorted(rna_set)
+
+
+    @output
+    @render.ui
+    def rna_select_explore_ui():
+        return ui.input_selectize(
+            "rna_select_explore",
+            "Select ONE RNA:",
+            choices=rna_choices_calc_explore(),
+            multiple=False
+        )
+
+
+    @reactive.event(input.run_rna_explore)
+    def run_rna_explore_analysis():
+        try:
+            selected_batches = list(input.batch_select_explore())
+            selected_rna = input.rna_select_explore()
+
+            if len(selected_batches) != 1 or not selected_rna:
+                print("⚠️ Must select 1 batch and 1 RNA.")
+                return None
+
+            batch = selected_batches[0]
+
+            batch_file = batch_to_file.get(batch)
+
+            if not batch_file or not os.path.exists(batch_file):
+                print("Invalid batch file:", batch)
+                return None
+
+            print("Selected RNA:", selected_rna)
+            print("Batch file:", batch_file)
+            result = run_rna_interaction(batch, selected_rna)
+            return result
+
+        except Exception as e:
+            print("Error in RNA exploration pipeline:", e)
+            return None
+
+
+    @reactive.Calc
+    def last_run_explore():
+        return run_rna_explore_analysis()
+
+
+    @output
+    @render.ui
+    def rna_explore_output():
+        result = last_run_explore()
+
+        if not result:
+            return ui.p("No results yet.")
+
+        if "table" not in result or not result["table"]:
+            return ui.p("No table generated.")
+
+        df = pd.DataFrame(result["table"])
+
+        header = ui.tags.tr(*[ui.tags.th(col) for col in df.columns])
+
+        rows = [
+            ui.tags.tr(*[ui.tags.td(str(val)) for val in row])
+            for row in df.values
+        ]
+
+        return ui.panel_well(
+            ui.h4("Results"),
+            ui.div(
+                ui.tags.table(
+                ui.tags.thead(header),
+                ui.tags.tbody(*rows),
+                style="""
+                    width: auto;
+                    margin: 0 auto;
+                        border-collapse: collapse;
+                """
+            ),
+            style="display: flex; justify-content: center;"
+    )
+        )
+    
+    @reactive.Effect
+    def _():
+        tab = input.go_to_tab()
+        if tab:
+            ui.update_navs("tab", selected=tab)
 
 
 app = App(app_ui, server)

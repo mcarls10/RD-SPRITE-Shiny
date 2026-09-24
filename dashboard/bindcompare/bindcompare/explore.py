@@ -2,7 +2,7 @@ import argparse
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
-
+import seaborn as sns
 from multiprocessing import Process, Manager, Pool, cpu_count
 import sys
 from pathlib import Path # edit Shiny
@@ -102,26 +102,65 @@ class ProcessManager:
         )
         self.correl[i, j]
 
+    # Edit for Shiny
     def plot_correlation_matrix(self, cmap: str):
         indices = [(i, j) for i in range(self.N) for j in range(self.N)]
         for index_pair in indices:
             self.overlap(index_pair)
         plt.figure(figsize=(10, 8))
+        sns.set(font_scale=1.2)
 
-        plt.imshow(self.correl, cmap=cmap, interpolation="nearest")
-        # plt.xticks(np.arange(self.N), self.names)
-        # plt.yticks(np.arange(self.N), self.names, rotation=90)
-        plt.xticks(np.arange(self.N), self.names, rotation=45, ha="right")
-        plt.yticks(np.arange(self.N), self.names, rotation=45, va="center")
-        plt.colorbar()
+        ax = sns.heatmap(
+            self.correl,
+            cmap=cmap,
+            xticklabels=self.names,
+            yticklabels=self.names,
+            vmin=0,
+            vmax=1,
+            square=True,
+            cbar_kws={
+                "label": "Normalized Contacts",
+                "orientation": "vertical",
+                "shrink": 0.6
+            }
+        )
+        
+        ax.yaxis.tick_left()
+        ax.yaxis.set_label_position("left")
+
+        ax.tick_params(axis='both', which='both', length=0)
+
+        ax.set_xticklabels(
+            ax.get_xticklabels(),
+            rotation=45,
+            ha="right"
+        )
+
+        ax.set_yticklabels(
+            ax.get_yticklabels(),
+            rotation=0,
+            ha="right",
+            va="center"
+        )
+
+        ax.set_facecolor("white")
+
 
         # Create the Correlation Matrix
         plt.title(
             "Pair-wise Binding Overlap Frequencies",
-            fontsize=16,
+            fontsize=24,
         )
-        plt.xlabel("Reference Binding Protein", fontsize=13)
-        plt.ylabel("Overlapped Binding Proteins", fontsize=13)
+
+        plt.xlabel(
+            "Reference Binding Protein",
+            fontsize=20
+        )
+
+        plt.ylabel(
+            "Overlapped Binding Proteins",
+            fontsize=20
+        )
 
         plt.tight_layout()
 

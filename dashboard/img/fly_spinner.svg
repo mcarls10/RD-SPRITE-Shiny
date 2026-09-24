@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Shiny uses this SVG as a mask filled with spinner_color, so only opacity matters -->
+  <defs>
+    <!-- Stripes cut out of the abdomen -->
+    <mask id="abdomen-stripes" maskUnits="userSpaceOnUse">
+      <rect x="0" y="0" width="100" height="100" fill="#fff"/>
+      <path d="M44 10 v12 M47.2 10 v12" stroke="#000" stroke-width="1"/>
+    </mask>
+    <!-- Big compound eye shown as a lighter patch on the head -->
+    <mask id="eye" maskUnits="userSpaceOnUse">
+      <rect x="0" y="0" width="100" height="100" fill="#fff"/>
+      <circle cx="60.2" cy="14.3" r="1.8" fill="#666"/>
+    </mask>
+  </defs>
+
+  <!-- Flight path -->
+  <circle cx="50" cy="50" r="34" fill="none" stroke="#000" stroke-width="1.5"
+          stroke-dasharray="2 5" stroke-linecap="round" opacity="0.3"/>
+
+  <!-- Fly orbits the path clockwise -->
+  <g>
+    <animateTransform attributeName="transform" type="rotate"
+                      from="0 50 50" to="360 50 50" dur="1.6s" repeatCount="indefinite"/>
+    <!-- Buzzing wobble -->
+    <g>
+      <animateTransform attributeName="transform" type="translate"
+                        values="0 0; 0 -1.6; 0 0.8; 0 0" dur="0.35s" repeatCount="indefinite"/>
+      <!-- Enlarge the fly around its position on the path -->
+      <g transform="translate(52 16) scale(1.7) translate(-52 -16)">
+      <!-- Legs -->
+      <g stroke="#000" stroke-width="0.9" stroke-linecap="round" fill="none">
+        <path d="M48 19 l-2 4"/><path d="M51 19.5 l0 4"/><path d="M54 19 l2 4"/>
+      </g>
+      <!-- Back wing -->
+      <ellipse cx="44" cy="11" rx="7" ry="2.6" fill="#000" fill-opacity="0.25"
+               stroke="#000" stroke-width="0.6">
+        <animateTransform attributeName="transform" type="rotate"
+                          values="-10 50 15; 30 50 15; -10 50 15" dur="0.1s" repeatCount="indefinite"/>
+      </ellipse>
+      <!-- Abdomen, thorax, head -->
+      <ellipse cx="47" cy="16" rx="6.5" ry="4" fill="#000" mask="url(#abdomen-stripes)"/>
+      <ellipse cx="54" cy="15.5" rx="3.6" ry="3.4" fill="#000"/>
+      <circle cx="59" cy="15" r="2.8" fill="#000" mask="url(#eye)"/>
+      <!-- Front wing -->
+      <ellipse cx="45" cy="10" rx="7.5" ry="2.8" fill="#000" fill-opacity="0.35"
+               stroke="#000" stroke-width="0.6">
+        <animateTransform attributeName="transform" type="rotate"
+                          values="-30 51 14; 15 51 14; -30 51 14" dur="0.1s" repeatCount="indefinite"/>
+      </ellipse>
+      </g>
+    </g>
+  </g>
+</svg>

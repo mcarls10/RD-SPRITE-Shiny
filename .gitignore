@@ -1,0 +1,12 @@
+# Python bytecode
+__pycache__/
+*.py[cod]
+
+# macOS Finder metadata
+.DS_Store
+
+# Local virtual environments
+shiny_venv_test/
+
+# Claude Code local config
+.claude/

@@ -20,12 +20,16 @@ rna_dir = "./clusters"
 batch_to_cluster = {
     "Batch 1 Male (2.5)": os.path.join(rna_dir, "EXP1_S2_2_5_DPM_RPM.bedgraph"),
     "Batch 1 Male (5)": os.path.join(rna_dir, "EXP1_S2_5_DPM_RPM.bedgraph"),
+    "Batch 1 Male (ALL)": os.path.join(rna_dir, "EXP1_S2_ALL_DPM_RPM.bedgraph"),
     "Batch 1 Female (2.5)": os.path.join(rna_dir, "EXP1_KC_2_5_DPM_RPM.bedgraph"),
     "Batch 1 Female (5)": os.path.join(rna_dir, "EXP1_KC_5_DPM_RPM.bedgraph"),
+    "Batch 1 Female (ALL)": os.path.join(rna_dir, "EXP1_KC_ALL_DPM_RPM.bedgraph"),
     "Batch 2 Male (5)": os.path.join(rna_dir, "EXP2_S2_5_DPM_RPM.bedgraph"),
     "Batch 2 Male (10)": os.path.join(rna_dir, "EXP2_S2_10_DPM_RPM.bedgraph"),
+    "Batch 2 Male (ALL)": os.path.join(rna_dir, "EXP2_S2_ALL_DPM_RPM.bedgraph"),
     "Batch 2 Female (5)": os.path.join(rna_dir, "EXP2_KC_5_DPM_RPM.bedgraph"),
-    "Batch 2 Female (10)": os.path.join(rna_dir, "EXP2_KC_10_DPM_RPM.bedgraph")
+    "Batch 2 Female (10)": os.path.join(rna_dir, "EXP2_KC_10_DPM_RPM.bedgraph"),
+    "Batch 2 Female (ALL)": os.path.join(rna_dir, "EXP2_KC_ALL_DPM_RPM.bedgraph")
 }
 
 def run_rna_dna_pipeline(batch_name: str, rna_list: list[str], bin_size: int = 1000):
@@ -64,14 +68,26 @@ def run_rna_dna_pipeline(batch_name: str, rna_list: list[str], bin_size: int = 1
         if not bed_files:
             raise ValueError("No RNAs matched any entries in the dataset.")
 
+        cmap = "crest" if "Male" in batch_name else "flare"
+
+        #     cmd = [
+        #     "python", str(bindexplore_exe),
+        #     "-s", str(bin_size),
+        #     "-n", batch_name.replace(" ", "_"),
+        #     "-c", cmap,
+        #     "-b"
+        # ] + [str(b) for b in bed_files] + [
+        #     "-o", str(tmpdir) 
+        # ]
+
         cmd = [
-        "python", str(bindexplore_exe),
-        "-s", str(bin_size),
-        "-n", batch_name.replace(" ", "_"),
-        "-b"
-    ] + [str(b) for b in bed_files] + [
-        "-o", str(tmpdir) 
-    ]
+            "python", str(bindexplore_exe),
+            "-s", str(bin_size),
+            "-n", batch_name.replace(" ", "_"),
+            "-c", cmap,
+            "-o", str(tmpdir),
+            "-b"
+        ] + [str(b) for b in bed_files]
 
         print("[INFO] Running:", " ".join(cmd))
         result = subprocess.run(

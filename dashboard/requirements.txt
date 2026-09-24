@@ -6,3 +6,4 @@ scipy
 shiny
 cooltools
 cooler
+scikit-misc

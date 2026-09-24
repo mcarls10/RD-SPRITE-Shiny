@@ -1,9 +1,7 @@
 import re
 import os
 from collections import Counter
-import matplotlib.pyplot as plt
-import base64
-import io
+from functools import lru_cache
 
 # Directory containing cluster files
 rna_dir = "./clusters"
@@ -24,7 +22,27 @@ batch_to_cluster = {
     "Batch 2 Female (ALL)": os.path.join(rna_dir, "EXP2_KC_ALL_clusters_RPM_RPM-DPM.txt")
 }
 
-def run_rna_interaction(batch, rna_of_interest, top_n=50):
+def selection_matcher(rna_of_interest):
+    """
+    Return a function telling whether a cleaned RNA name (possibly several
+    ';'-joined annotations) is the selected RNA. A specific RNA matches its exact
+    name; "X (ALL)" matches X and its copies (X:..., X.…, X_…), the same rule the
+    RNA-RNA tab uses, so e.g. snRNA:U1 does not pick up snRNA:U11.
+    """
+    if rna_of_interest.endswith(" (ALL)"):
+        base = rna_of_interest[: -len(" (ALL)")]
+        pattern = re.compile(rf"{re.escape(base)}(?:[.:;_].*)?")
+        part_matches = lambda part: pattern.fullmatch(part) is not None
+    else:
+        part_matches = lambda part: part == rna_of_interest
+    return lambda name: any(part_matches(part) for part in name.split(';'))
+
+def run_rna_interaction(batch, rna_of_interest, top_n=50, progress=None):
+    """
+    Count, across clusters containing the selected RNA, how often each other
+    (non-rRNA) RNA appears. `progress`, if given, is called as
+    progress(fraction_done, message) while the cluster file is scanned.
+    """
 
     if batch not in batch_to_cluster:
         raise ValueError(f"Batch '{batch}' not found in batch_to_cluster mapping.")
@@ -32,10 +50,8 @@ def run_rna_interaction(batch, rna_of_interest, top_n=50):
 
     if not os.path.exists(input_file):
         raise FileNotFoundError(f"Input file not found: {input_file}")
-    
-    def normalize_rna(rna):
-        return rna.replace("(ALL)", "").strip()
 
+    @lru_cache(maxsize=None)
     def clean_rna(rna):
         parts = rna.split(';')
         cleaned_parts = []
@@ -68,14 +84,24 @@ def run_rna_interaction(batch, rna_of_interest, top_n=50):
                 deduped.append(p)
 
         return ';'.join(deduped) if deduped else None
-    
-    rna_of_interest_clean = normalize_rna(rna_of_interest)
+
+    is_interest = selection_matcher(rna_of_interest)
 
     rna_pattern = re.compile(r'RPM\[[+-];([^]]+)\]')
     interactions = Counter()
 
+    file_size = os.path.getsize(input_file) or 1
+    chars_read = 0
+    message = f"Scanning clusters in {batch} for {rna_of_interest}"
+    if progress is not None:
+        progress(0, message)
+
     with open(input_file, 'r') as f:
-        for line in f:
+        for line_number, line in enumerate(f, 1):
+            chars_read += len(line)
+            if progress is not None and line_number % 20000 == 0:
+                progress(min(chars_read / file_size, 0.99), message)
+
             fields = line.strip().split('\t')
 
             raw_rnas = set()
@@ -84,18 +110,12 @@ def run_rna_interaction(batch, rna_of_interest, top_n=50):
                 if match:
                     raw_rnas.add(match.group(1))
 
-            if any(rna_of_interest_clean in r for r in raw_rnas):
-                cleaned_rnas = set()
+            cleaned_rnas = {c for c in map(clean_rna, raw_rnas) if c}
 
-                for r in raw_rnas:
-                    cleaned = clean_rna(r)
-                    if cleaned:
-                        cleaned_rnas.add(cleaned)
-
-                cleaned_interest = clean_rna(rna_of_interest)
-
+            if any(is_interest(r) for r in cleaned_rnas):
                 for rna in cleaned_rnas:
-                    if rna == cleaned_interest:
+                    # Skip the selected RNA itself, including its other copies
+                    if is_interest(rna):
                         continue
                     if "rRNA" in rna:
                         continue
@@ -111,28 +131,8 @@ def run_rna_interaction(batch, rna_of_interest, top_n=50):
         for rna, count in top_hits
     ]
 
-    # -------------------------
-    # Create plot in memory
-    # -------------------------
-    img_b64 = None
-    if interactions:
-        labels, counts = zip(*top_hits)
-
-        plt.figure()
-        plt.barh(range(len(labels)), counts)
-        plt.yticks(range(len(labels)), labels)
-        plt.gca().invert_yaxis()
-
-        buf = io.BytesIO()
-        plt.savefig(buf, format="png")
-        plt.close()
-        buf.seek(0)
-
-        img_b64 = base64.b64encode(buf.read()).decode()
-
     return {
         "table": table,
-        "plot": img_b64,
         "summary": {
             "rna": rna_of_interest,
             "total": len(interactions)

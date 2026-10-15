@@ -1,5 +1,4 @@
 import os
-import re
 import time
 import pandas as pd
 import numpy as np
@@ -13,6 +12,7 @@ from cooltools.lib.numutils import iterative_correction_symmetric
 from scipy.cluster.hierarchy import linkage, leaves_list
 from scipy.spatial.distance import pdist
 from skmisc.loess import loess
+from clusters.extract_RNAs_v2 import RPM_READ, annotation_names, label_matches_read
 
 # Directory containing cluster files
 rna_dir = "./clusters"
@@ -68,26 +68,19 @@ def generate_rna_rna_matrix(batch, RNA_labels):
     if not os.path.exists(input_file):
         raise FileNotFoundError(f"Input file not found: {input_file}")
 
-    # Preprocess RNA labels into regex patterns
-    compiled_patterns = []
-    for label in RNA_labels:
-        # Strip " (ALL)" if present
-        clean_label = label.replace(" (ALL)", "").strip()
-        if label == "U1 (ALL)":
-            clean_label = "U1:"
-        elif label =="U4 (ALL)":
-            clean_label = "U4:"
-        elif label =="U6 (ALL)":
-            clean_label = "U6:"
-        if ";" in clean_label:
-            # Split by semicolon and compile each separately
-            sub_labels = [re.compile(re.escape(sub.strip())) for sub in clean_label.split(";")]
-            compiled_patterns.append(sub_labels)
-        else:
-            compiled_patterns.append(re.compile(rf"{re.escape(clean_label)}(?=[\.:;_]|$)"))
+    # Selected labels for each read annotation, computed once per distinct annotation.
+    # Labels match whole feature names (the rules the v2 lists are built with), and a
+    # read annotated to several features (e.g. a snoRNA in its host gene) counts for
+    # every selected label it matches.
+    labels_for_annotation = {}
 
-
-    print(f"Prepared {len(compiled_patterns)} RNA regex patterns (some may be multi-part).")
+    def labels_for(annotation):
+        if annotation not in labels_for_annotation:
+            names = annotation_names(annotation)
+            labels_for_annotation[annotation] = [
+                label for label in RNA_labels if names and label_matches_read(label, names)
+            ]
+        return labels_for_annotation[annotation]
 
     # Read cluster lines
     with open(input_file, "r") as f:
@@ -102,19 +95,11 @@ def generate_rna_rna_matrix(batch, RNA_labels):
         labeled_reads = []
 
         for read in cluster:
-            for i, pattern_entry in enumerate(compiled_patterns):
-                match_found = False
-                if isinstance(pattern_entry, list):
-                    # Semicolon case: all patterns must match somewhere in read
-                    if all(p.search(read) for p in pattern_entry):
-                        match_found = True
-                else:
-                    if pattern_entry.search(read):
-                        match_found = True
-
-                if match_found:
-                    labeled_reads.append((RNA_labels[i], read))
-                    break  # stop at first matching label
+            match = RPM_READ.match(read)
+            if not match:
+                continue  # DNA (DPM) reads are not RNAs
+            for label in labels_for(match.group(1)):
+                labeled_reads.append((label, read))
 
         for label, read in labeled_reads:
             abundance[label] += 1
@@ -200,8 +185,13 @@ def match_labels(df1, df2, labels1, labels2):
 
 ############################ DIFFERENTIAL ANALYSIS #############################
 
+MIN_ABUNDANCE = 5  # RNAs with fewer reads than this in a sample are left out of its matrix
 FC_THRESHOLD = 2  # fold enrichment between batches that gets a numeric label
 PSEUDOCOUNT = 1   # prevents log(0)
+MIN_LOESS_PAIRS = 10       # fewer shared pairs than this falls back to median-centering
+MIN_LOESS_DISTINCT_A = 4   # LOESS also needs this many distinct average-signal values
+DOT_SIZE = 0.2  # diameter of the dot marking one-batch pairs, as a fraction of the cell width
+DOT_COLOR_INSET = 0.1  # how far in from each end of the colormap (0-0.5) the dot colors are taken
 
 
 def matrix_to_long(matrix, count_colname):
@@ -228,7 +218,7 @@ def differential_matrix(df1, df2):
 
     # Self-pairs are excluded from the differential
     diagonal = np.eye(len(labels), dtype=bool)
-    df1 = df1.mask(diagonal, 0)
+    df1 = df1.mask(diagonal, 0) # individual matrices set to 0 before normalization so they don't mess with ICE
     df2 = df2.mask(diagonal, 0)
 
     df = pd.merge(
@@ -249,7 +239,12 @@ def differential_matrix(df1, df2):
     M = np.log2(c1 / c2)
     A = 0.5 * np.log2(c1 * c2)
 
+    # skmisc's loess segfaults (killing the server) rather than raising on too few
+    # points, so check the size first instead of relying on the except below
+    enough_pairs = len(A) >= MIN_LOESS_PAIRS and A.nunique() >= MIN_LOESS_DISTINCT_A
     try:
+        if not enough_pairs:
+            raise ValueError(f"only {len(A)} shared pairs ({A.nunique()} distinct signal values)")
         fit = loess(A.values, M.values)
         fit.fit()
         M_normalized = M - fit.outputs.fitted_values
@@ -282,24 +277,24 @@ def differential_matrix(df1, df2):
 def plot_differential_heatmap(fc, imputed, title, batch1, batch2, cmap="RdBu"):
     """
     Heatmap of log2 fold change. Cells beyond +/-log2(FC_THRESHOLD) show their
-    value; pairs present in only one batch show an asterisk and the darkest
-    color at that batch's end of the scale.
+    value; pairs present in only one batch get the scale's neutral middle color
+    with a dot in a color near that batch's end of the scale.
     """
     log_fc_threshold = np.log2(FC_THRESHOLD)
     abs_max = np.abs(fc.values).max() or 1.0
 
     vals = fc.values
+    one_batch = imputed.values != 0
     annot = np.where(
-        imputed.values != 0, "*",
-        np.where(np.abs(vals) >= log_fc_threshold, np.char.mod("%.2f", vals), "")
+        ~one_batch & (np.abs(vals) >= log_fc_threshold), np.char.mod("%.2f", vals), ""
     )
-    colored = fc.where(imputed == 0, imputed * abs_max)
 
     fig = Figure(figsize=(10, 10))
     sns.set(font_scale=1)
     ax = sns.heatmap(
-        colored,
+        fc,
         ax=fig.subplots(),
+        mask=one_batch,  # masked cells are not drawn, so the axes background shows
         cmap=cmap,
         center=0,
         vmin=-abs_max,
@@ -314,15 +309,12 @@ def plot_differential_heatmap(fc, imputed, title, batch1, batch2, cmap="RdBu"):
         square=True,
         cbar_kws={"orientation": "horizontal", "shrink": 0.6, "label": "log2 fold change"},
     )
+    # The scale is symmetric around 0, so the colormap midpoint is the neutral color
+    colormap = ax.collections[0].cmap
+    ax.set_facecolor(colormap(0.5))
+    ax.grid(False)  # seaborn's style grid would otherwise show through the masked cells
     ax.tick_params(axis="x", rotation=90)
     ax.tick_params(axis="y", rotation=0)
-
-    # Enlarge asterisks marking pairs present in only one batch, shrinking to fit many RNAs
-    star_size = min(24, max(8, 250 / len(fc)))
-    for text in ax.texts:
-        if text.get_text() == "*":
-            text.set_fontsize(star_size)
-            text.set_fontweight("bold")
 
     cbar = ax.collections[0].colorbar
     cbar.set_ticks([-abs_max, abs_max])
@@ -330,6 +322,21 @@ def plot_differential_heatmap(fc, imputed, title, batch1, batch2, cmap="RdBu"):
 
     ax.set_title(title, fontsize=16, weight="bold", pad=20)
     fig.tight_layout()
+
+    # Dot in each one-batch cell, colored just inside that batch's end of the scale
+    # (+1 = batch 1 = top of the colormap). Sized as a fraction of the cell width.
+    rows, cols = np.nonzero(one_batch)
+    if len(rows):
+        dot_colors = [colormap(1 - DOT_COLOR_INSET) if imputed.values[r, c] > 0
+                      else colormap(DOT_COLOR_INSET)
+                      for r, c in zip(rows, cols)]
+        ax.apply_aspect()  # shrink the axes to its final square shape before measuring
+        cell_pt = ax.get_window_extent().width / len(fc) * 72 / fig.dpi
+        xlim, ylim = ax.get_xlim(), ax.get_ylim()
+        ax.scatter(cols + 0.5, rows + 0.5, s=(DOT_SIZE * cell_pt) ** 2,
+                   c=dot_colors, linewidths=0, zorder=3)
+        ax.set_xlim(xlim)
+        ax.set_ylim(ylim)
 
     buf = BytesIO()
     fig.savefig(buf, format="png", dpi=300)
@@ -395,7 +402,7 @@ def plot_heatmap(df, title, vmin=None, vmax=None,
     img_b64 = base64.b64encode(img_bytes).decode("utf-8")
     return img_b64
 
-def run_rna_rna_plotting(RNA_labels, batch1, batch2=None, min_abundance=5, progress=None):
+def run_rna_rna_plotting(RNA_labels, batch1, batch2=None, min_abundance=MIN_ABUNDANCE, progress=None):
     """
     `progress`, if given, is called as progress(fraction_done, message) at the
     start of each stage.
@@ -405,9 +412,13 @@ def run_rna_rna_plotting(RNA_labels, batch1, batch2=None, min_abundance=5, progr
         if progress is not None:
             progress(step / n_steps, message)
 
-    #restricting order so colormap is always red female and blue male
-    if batch2 and batch_sex(batch1) == "Female" and batch_sex(batch2) == "Male":
-        batch1, batch2 = batch2, batch1
+    # The differential is always male vs female; male goes first so it gets the
+    # blue end of the red-blue scale
+    if batch2:
+        if batch_sex(batch1) == batch_sex(batch2):
+            raise ValueError("The differential compares a male and a female sample.")
+        if batch_sex(batch1) == "Female":
+            batch1, batch2 = batch2, batch1
     report(0, f"Counting RNA pairs in {batch1}")
     df1, abundance1, stats1 = generate_rna_rna_matrix(batch1, RNA_labels)
     labels1, norm1, log1, max1, min1, max1_log = rna_rna_processing(batch1, RNA_labels, df1, abundance1, min_abundance)
@@ -449,15 +460,12 @@ def run_rna_rna_plotting(RNA_labels, batch1, batch2=None, min_abundance=5, progr
             cmap=cmap2
         )
 
-        cmap_sub = "RdBu" if batch_sex(batch1) != batch_sex(batch2) else "PRGn"
-
         img_sub_b64 = plot_differential_heatmap(
             df_sub,
             imputed,
             title=f"Differential RNA-RNA Interactions: {batch1} vs {batch2}",
             batch1=batch1,
             batch2=batch2,
-            cmap=cmap_sub,
         )
 
         result.update({
@@ -472,7 +480,7 @@ def run_rna_rna_plotting(RNA_labels, batch1, batch2=None, min_abundance=5, progr
 
 
 
-def main(RNA_labels, batches, min_abundance=5, progress=None):
+def main(RNA_labels, batches, min_abundance=MIN_ABUNDANCE, progress=None):
     if not isinstance(batches, list) or len(batches) == 0:
         raise ValueError("batches must be a list of 1 or 2 batch names.")
     if len(batches) > 2:

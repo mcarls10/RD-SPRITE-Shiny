@@ -1,7 +1,9 @@
-import re
 import os
 from collections import Counter
-from functools import lru_cache
+
+from clusters.extract_RNAs_v2 import (
+    RPM_READ, annotation_names, is_repeat_family, label_matches_name,
+)
 
 # Directory containing cluster files
 rna_dir = "./clusters"
@@ -22,26 +24,16 @@ batch_to_cluster = {
     "Batch 2 Female (ALL)": os.path.join(rna_dir, "EXP2_KC_ALL_clusters_RPM_RPM-DPM.txt")
 }
 
-def selection_matcher(rna_of_interest):
-    """
-    Return a function telling whether a cleaned RNA name (possibly several
-    ';'-joined annotations) is the selected RNA. A specific RNA matches its exact
-    name; "X (ALL)" matches X and its copies (X:..., X.…, X_…), the same rule the
-    RNA-RNA tab uses, so e.g. snRNA:U1 does not pick up snRNA:U11.
-    """
-    if rna_of_interest.endswith(" (ALL)"):
-        base = rna_of_interest[: -len(" (ALL)")]
-        pattern = re.compile(rf"{re.escape(base)}(?:[.:;_].*)?")
-        part_matches = lambda part: pattern.fullmatch(part) is not None
-    else:
-        part_matches = lambda part: part == rna_of_interest
-    return lambda name: any(part_matches(part) for part in name.split(';'))
-
 def run_rna_interaction(batch, rna_of_interest, top_n=50, progress=None):
     """
     Count, across clusters containing the selected RNA, how often each other
-    (non-rRNA) RNA appears. `progress`, if given, is called as
-    progress(fraction_done, message) while the cluster file is scanned.
+    (non-rRNA) RNA appears. Reads are named with the same rules as the v2 RNA
+    lists: a read annotated to several features counts for each, and RepeatMasker
+    families are left out. A partner on the same read as the selected RNA (e.g. a
+    snoRNA's host gene) only counts if another read in the cluster carries it,
+    as same-read pairs are not counted on the RNA-RNA tab either.
+    `progress`, if given, is called as progress(fraction_done, message) while the
+    cluster file is scanned.
     """
 
     if batch not in batch_to_cluster:
@@ -51,43 +43,9 @@ def run_rna_interaction(batch, rna_of_interest, top_n=50, progress=None):
     if not os.path.exists(input_file):
         raise FileNotFoundError(f"Input file not found: {input_file}")
 
-    @lru_cache(maxsize=None)
-    def clean_rna(rna):
-        parts = rna.split(';')
-        cleaned_parts = []
+    def is_interest(name):
+        return label_matches_name(rna_of_interest, name)
 
-        for part in parts:
-            part = part.strip()
-            part = re.sub(r'^(?:\+|-)?.none$', '', part)
-            part = re.sub(r'Unassigned_[^;]+\.none', '', part)
-            part = re.sub(r'\.(?:exon|intron)', '', part)
-            part = re.sub(r'\.repeat$', '', part)
-
-            if 'Simple_repeat' in part or 'complexity' in part:
-                continue
-
-            if re.match(r'^\([ACGTN]+\)n(_dup\d+)?$', part):
-                continue
-
-            if ',' in part:
-                items = [x.strip() for x in part.split(',')]
-                if len(items) >= 3 and re.search(r'_dup\d+$', items[-1]):
-                    items = items[:-1]
-                part = ','.join(items)
-
-            if part:
-                cleaned_parts.append(part)
-
-        deduped = []
-        for p in cleaned_parts:
-            if p not in deduped:
-                deduped.append(p)
-
-        return ';'.join(deduped) if deduped else None
-
-    is_interest = selection_matcher(rna_of_interest)
-
-    rna_pattern = re.compile(r'RPM\[[+-];([^]]+)\]')
     interactions = Counter()
 
     file_size = os.path.getsize(input_file) or 1
@@ -102,24 +60,31 @@ def run_rna_interaction(batch, rna_of_interest, top_n=50, progress=None):
             if progress is not None and line_number % 20000 == 0:
                 progress(min(chars_read / file_size, 0.99), message)
 
-            fields = line.strip().split('\t')
-
-            raw_rnas = set()
-            for token in fields:
-                match = rna_pattern.search(token)
+            # Feature names on each RNA read (a read is identified by its text, as on
+            # the RNA-RNA tab)
+            read_names = {}
+            for token in line.strip().split('\t')[1:]:
+                match = RPM_READ.match(token)
                 if match:
-                    raw_rnas.add(match.group(1))
+                    names = {n for n in annotation_names(match.group(1)) if not is_repeat_family(n)}
+                    if names:
+                        read_names[token] = names
 
-            cleaned_rnas = {c for c in map(clean_rna, raw_rnas) if c}
+            interest_reads = {read for read, names in read_names.items() if any(map(is_interest, names))}
+            if not interest_reads:
+                continue
 
-            if any(is_interest(r) for r in cleaned_rnas):
-                for rna in cleaned_rnas:
-                    # Skip the selected RNA itself, including its other copies
-                    if is_interest(rna):
-                        continue
-                    if "rRNA" in rna:
-                        continue
-                    interactions[rna] += 1
+            partner_reads = {}
+            for read, names in read_names.items():
+                for name in names:
+                    # Skip the selected RNA itself (including its other copies) and rRNAs
+                    if not is_interest(name) and "rRNA" not in name:
+                        partner_reads.setdefault(name, set()).add(read)
+
+            for name, reads in partner_reads.items():
+                # Counted once per cluster, unless its only read is the selected RNA's own
+                if reads != interest_reads or len(interest_reads) > 1:
+                    interactions[name] += 1
 
     # -------------------------
     # Build output structure

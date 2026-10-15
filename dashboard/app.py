@@ -18,6 +18,29 @@ with open("img/rd_sprite_methods_cropped.png", "rb") as f:
     methods_img = f.read()
 methods_img = base64.b64encode(methods_img).decode()
 
+# Dilutions available in each batch, shared by the batch selection on every tab
+BATCH_DILUTIONS = {
+    "1": {"2.5": "2.5%", "5": "5%", "ALL": "All"},
+    "2": {"5": "5%", "10": "10%", "ALL": "All"},
+}
+
+def batch_selection_panel(prefix):
+    """Batch -> dilution -> sample selection; the server side is batch_selection(prefix, ...)."""
+    return ui.panel_well(
+        ui.h4("Batch selection"),
+        ui.input_radio_buttons(
+            f"{prefix}_batch",
+            "Select batch:",
+            choices={"1": "Batch 1", "2": "Batch 2"},
+            selected=[],  # nothing selected until the user picks
+            inline=True
+        ),
+        # Dilution appears once a batch is chosen, sample once a dilution is
+        ui.output_ui(f"{prefix}_dilution_ui"),
+        ui.output_ui(f"{prefix}_sample_ui"),
+        class_="batch-selection",
+    )
+
 app_ui = ui.page_fluid(
     ui.tags.style("""
         body {
@@ -60,6 +83,21 @@ app_ui = ui.page_fluid(
         }
         .recalculating:not(#heatmap_panels):not(#bindcompare_output):not(#rna_explore_output) {
             min-height: 0;
+        }
+        /* Batch selection (all tabs): each option (radio dot plus label) gets an equal
+           slice of the shaded box and is centered in it, so two options split it in
+           halves and three in thirds. Each row spans the full box (undoing its 1rem
+           padding and 1px border). */
+        .batch-selection .shiny-options-group {
+            display: grid;
+            grid-auto-flow: column;
+            grid-auto-columns: minmax(0, 1fr);  /* one equal slice per option */
+            column-gap: 0;  /* the theme adds a gap that would make the slices unequal */
+            justify-items: center;
+            margin: 0 calc(-1rem - 1px);
+        }
+        .batch-selection .radio-inline {
+            margin: 0;
         }
     """),
     ui.busy_indicators.options(
@@ -134,23 +172,23 @@ app_ui = ui.page_fluid(
                                    "These represent different volumes derived from the same samples, and can thus be combined as technical replicates by selecting the 'ALL' labels in each cell type."),
                         ui.tags.li(ui.strong("Batch"),": Our data was generated in two batches. The first set of samples, Batch 1, has high read coverage of RNAs but limited pulldown of DNA. ",
                                    "The second batch, Batch 2, contains more DNA, but fewer overall samples. Figures for our manuscript were generated with Batch 1 2.5% data. ",
-                                   "See Supplemental Figure 4 in our manuscript for more QC information about each batch."),
+                                   "See Supplemental Figure 4 in our manuscript for more QC information about each batch."), #derive from different bioreps, not comparable, different crosslinked etc etc
                     ),
 
                     ui.p("Fly-SPRITE contains three main tabs: RNA-RNA Contacts, RNA-DNA Contacts, and the RNA Exploration tab."),
 
                     ui.h4("RNA-RNA Contacts", style="margin-top:24px;"),
-                    ui.p("What RNA-RNA interactions are occuring within and between cell types?"),
+                    ui.p("What RNA-RNA interactions are occuring within and between sexes?"),
                     ui.tags.ul(
-                        ui.tags.li("Select up to 2 batches and your RNAs of interest."),
+                        ui.tags.li("Choose a batch, dilution, and sample (female, male, or differential), then your RNAs of interest."),
                         ui.tags.li("Generates individual RNA-RNA contact matrices for each sample of interest."),
-                        ui.tags.li("Applies LOWESS normalization to remove per-sample bias and generate a differential heatmap."),
+                        ui.tags.li("Applies LOESS normalization to remove per-sample bias and generate a differential heatmap."),
                     ),
 
                     ui.h4("RNA-DNA Contacts", style="margin-top:24px;"),
                     ui.p("To what extent to pairs of RNAs co-localize along DNA?"),
                     ui.tags.ul(
-                        ui.tags.li("Select 1 batch and your RNAs of interest."),
+                        ui.tags.li("Choose a batch, dilution, and sample (female or male), then your RNAs of interest."),
                         ui.tags.li("Applies ",
                             ui.a("BindCompare", href="https://academic.oup.com/bioinformatics/article/40/11/btae668/7888885", target="_blank"),
                             " (Mahableshwarkar et al. 2024) to quantify how similarly RNAs of interest are localized on the DNA."),
@@ -160,7 +198,7 @@ app_ui = ui.page_fluid(
                     ui.h4("RNA Exploration", style="margin-top:24px;"),
                     ui.p("What RNAs does my RNA of interest interact with in the RD-SPRITE data?"),
                     ui.tags.ul(
-                        ui.tags.li("Select an RNA of interest."),
+                        ui.tags.li("Choose a batch, dilution, and sample (female or male), then an RNA of interest."),
                         ui.tags.li("Browse top interactors with your RNA within our data."),
                         ui.tags.li("Find candidate interactions for exploration using other tabs of Fly-SPRITE."),                    ),
                     style="padding: 0 32px; font-size:18px;",
@@ -177,17 +215,18 @@ app_ui = ui.page_fluid(
         ui.panel_well(
             ui.h3("Instructions"),
             ui.p(
-                "Use the controls below to select up to 2 batches and your RNAs of interest. "
-                "Not every batch contains clusters for every RNA, so the list below will only populate with those found in at least one of the samples you've selected. "
-                "The minimum abundance parameter allows removal of RNAs with lower global read counts. This defaults to 5."
+                "Use the controls below to choose a batch, a dilution, and a sample, then your RNAs of interest. "
+                "Choose Female or Male for a single heatmap, or Differential to compare the male and female samples from the same batch and dilution. "
+                "Not every sample contains clusters for every RNA, so the list below will only populate with those found in at least one of the samples you've selected. "
+                "RNAs with fewer than 5 reads in a sample are left out of that sample's heatmap."
             ),
             ui.p(
-                "Each RNA pair's co-occurrence count across all clusters in a batch goes through ICE normalization, which balances the matrix so every RNA's total contacts are equal. "
-                "The result is plotted on a linear scale from 0 to that batch's own maximum, with rows and columns ordered by hierarchical clustering."
+                "Each RNA pair's co-occurrence count across all clusters in a sample goes through ICE normalization, which balances the matrix so every RNA's total contacts are equal. "
+                "The result is plotted on a linear scale from 0 to that sample's own maximum, with rows and columns ordered by hierarchical clustering."
             ),
             ui.p(
-                "The differential matrix compares the two individual ICE-normalized matrices, and calculates a a log2 fold change for each pair found in both batches. "
-                "Pairs found in only one batch are pinned to the darkest colour at that batch's end of a symmetric scale and marked with an asterisk."
+                "The differential matrix compares the male and female ICE-normalized matrices, and calculates a log2 fold change for each pair found in both samples. "
+                "Pairs found in only one sample are left the scale's neutral grey and marked with a dot in that sample's colour. "
                 "LOESS then fits that fold change against average signal and subtracts the trend, removing depth and intensity bias; if there are too few pairs to fit, the median fold change is subtracted instead. "
             ),
             ui.p("Heatmaps and subtraction matrix will appear after processing."), 
@@ -199,31 +238,10 @@ app_ui = ui.page_fluid(
 
         ui.br(),
         ui.layout_columns(
-            ui.panel_well(
-                ui.h4("Batch selection"),
-                ui.input_checkbox_group(
-                    "batch_select",
-                    "Select batches:",
-                    choices=[
-                        "Batch 1 Male (2.5)", "Batch 1 Male (5)", "Batch 1 Male (ALL)",
-                        "Batch 1 Female (2.5)", "Batch 1 Female (5)", "Batch 1 Female (ALL)",
-                        "Batch 2 Male (5)", "Batch 2 Male (10)", "Batch 2 Male (ALL)",
-                        "Batch 2 Female (5)", "Batch 2 Female (10)", "Batch 2 Female (ALL)",
-                    ],
-                    selected=[]
-                ),
-                ui.output_text("batch_message")  # <- warning message shows here
-            ),
+            batch_selection_panel("rr"),
             ui.panel_well(
                 ui.h4("RNA selection"),
                 ui.output_ui("rna_select_ui"),
-                ui.input_numeric(
-                    "min_abundance",
-                    "Minimum RNA abundance",
-                    value=5,
-                    min=1,
-                    step=1
-                )
             )
 
         ),
@@ -245,8 +263,8 @@ app_ui = ui.page_fluid(
         ui.panel_well(
             ui.h3("Instructions"),
             ui.p(
-                "Use the controls below to select a batch and RNAs. Not every batch contains clusters for every RNA, "
-                "so the list below will only populate with those found in at least one of the samples you've selected. "
+                "Use the controls below to choose a batch, a dilution, and a sample (female or male), then your RNAs of interest. "
+                "Not every sample contains clusters for every RNA, so the list below will only populate with those found in the selected sample. "
             ),
             ui.p(
                     "This script uses ",
@@ -264,21 +282,7 @@ app_ui = ui.page_fluid(
         # Control panel row (two columns, evenly split)
         ui.br(),
         ui.layout_columns(
-            ui.panel_well(
-                ui.h4("Batch selection"),
-                ui.input_checkbox_group(
-                    "batch_select_dna",
-                    "Select batches:",
-                        choices=[
-                            "Batch 1 Male (2.5)", "Batch 1 Male (5)", "Batch 1 Male (ALL)",
-                            "Batch 1 Female (2.5)", "Batch 1 Female (5)", "Batch 1 Female (ALL)",
-                            "Batch 2 Male (5)", "Batch 2 Male (10)", "Batch 2 Male (ALL)",
-                            "Batch 2 Female (5)", "Batch 2 Female (10)", "Batch 2 Female (ALL)",
-                        ],                    
-                        selected=[]
-                ),
-                ui.output_text("batch_message_dna")  # <-- new warning output
-                ),
+            batch_selection_panel("dna"),
             ui.panel_well(
                 ui.h4("RNA selection"),
                 ui.output_ui("rna_select_dna_ui")    # <-- dynamically rendered input
@@ -302,14 +306,16 @@ app_ui = ui.page_fluid(
     ui.panel_well(
         ui.h3("Instructions"),
         ui.p(
-            "Use the controls below to select a batch and one RNA of interest. Not every batch contains clusters for every RNA, "
-            "so the list below will only populate with those found in the selected batch."
+            "Use the controls below to choose a batch, a dilution, and a sample (female or male), then one RNA of interest. "
+            "Not every sample contains clusters for every RNA, so the list below will only populate with those found in the selected sample."
         ),
         ui.p(
-            "The chosen batch's clusters are filtered for those containing your RNA (or, for an \"(ALL)\" selection, any of its copies), "
+            "The chosen sample's clusters are filtered for those containing your RNA (or, for an \"(ALL)\" selection, any of its copies), "
             "and each other RNA is counted once per cluster it shares with it. "
             "The table lists the top 50 partners by raw cluster count, with no normalization. "
-            "The RNA itself, its copies, and all rRNAs are excluded."
+            "The RNA itself, its copies, all rRNAs, and repeat families (e.g. transposons) are excluded. "
+            "A read annotated to two features (e.g. a snoRNA inside its host gene) counts for each, "
+            "but a partner on the same read as your RNA only counts if another read in the cluster carries it."
         ),
         ui.p(
             "Use these results to find candidate interactions to explore further in the RNA-RNA and RNA-DNA tabs."
@@ -319,21 +325,7 @@ app_ui = ui.page_fluid(
     # Control panel row (two columns, evenly split), matching the other tabs
     ui.br(),
     ui.layout_columns(
-        ui.panel_well(
-            ui.h4("Batch selection"),
-            ui.input_checkbox_group(
-                "batch_select_explore",
-                "Select batch:",
-                choices=[
-                        "Batch 1 Male (2.5)", "Batch 1 Male (5)", "Batch 1 Male (ALL)",
-                        "Batch 1 Female (2.5)", "Batch 1 Female (5)", "Batch 1 Female (ALL)",
-                        "Batch 2 Male (5)", "Batch 2 Male (10)", "Batch 2 Male (ALL)",
-                        "Batch 2 Female (5)", "Batch 2 Female (10)", "Batch 2 Female (ALL)",
-                        ],
-                selected=[]
-            ),
-            ui.output_text("batch_message_explore"),
-        ),
+        batch_selection_panel("ex"),
         ui.panel_well(
             ui.h4("RNA selection"),
             ui.output_ui("rna_select_explore_ui"),
@@ -386,6 +378,16 @@ def server(input, output, session):
         "Batch 2 Female (ALL)": os.path.join(rna_dir, "EXP2_KC_ALL_RNAs.txt")
     }
 
+    # v2 RNA lists built by clusters/extract_RNAs_v2.py (the originals above are untouched)
+    batch_to_file_v2 = {
+        batch: os.path.join(rna_dir, "RNA_lists_v2", os.path.basename(path).replace("_RNAs.txt", "_RNAs_v2.txt"))
+        for batch, path in batch_to_file.items()
+    }
+    # RNA lists offered on the RNA-RNA tab; set to batch_to_file to use the original lists
+    rna_rna_lists = batch_to_file_v2
+    # RNA lists offered on the RNA Exploration tab; set to batch_to_file to use the original lists
+    explore_lists = batch_to_file_v2
+
     batch_to_file_dna = {
         "Batch 1 Male (2.5)": os.path.join(rna_dir, "EXP1_S2_2_5_RNA_DNA.txt"),
         "Batch 1 Male (5)": os.path.join(rna_dir, "EXP1_S2_5_RNA_DNA.txt"),
@@ -402,32 +404,78 @@ def server(input, output, session):
     }
 
     # ---------------------------------------------
-    # Show warning if more than 2 batches selected
+    # Batch selection (all tabs): batch -> dilution -> sample
     # ---------------------------------------------
-    @output
-    @render.text
-    def batch_message():
-        selected = input.batch_select()
-        if len(selected) > 2:
-            return "⚠ You can only select a maximum of 2 batches."
-        return ""
+    def current_value(input_id):
+        """Value of an input that may not have been rendered yet."""
+        return input[input_id]() if input_id in input else None
+
+    def batch_selection(prefix, samples):
+        """
+        Server side of batch_selection_panel(prefix): shows the dilution choices once
+        a batch is picked and the sample choices once a dilution is. Returns a reactive
+        calc of the selected batch names, e.g. ["Batch 1 Male (5)"]; "Differential"
+        gives the male and female batches, male first.
+        """
+        @output(id=f"{prefix}_dilution_ui")
+        @render.ui
+        def dilution_ui():
+            batch = input[f"{prefix}_batch"]()
+            if not batch:
+                return None
+            choices = BATCH_DILUTIONS[batch]
+            # Keep the dilution when switching batch if the new batch has it (5 and All)
+            with reactive.isolate():
+                current = current_value(f"{prefix}_dilution")
+            return ui.input_radio_buttons(
+                f"{prefix}_dilution", "Select dilution:", choices=choices,
+                selected=current if current in choices else [], inline=True,
+            )
+
+        @output(id=f"{prefix}_sample_ui")
+        @render.ui
+        def sample_ui():
+            batch = input[f"{prefix}_batch"]()
+            dilution = current_value(f"{prefix}_dilution")
+            if not batch or dilution not in BATCH_DILUTIONS[batch]:
+                return None
+            with reactive.isolate():
+                current = current_value(f"{prefix}_sample")
+            return ui.input_radio_buttons(
+                f"{prefix}_sample", "Select sample:", choices=samples,
+                selected=current if current in samples else [], inline=True,
+            )
+
+        @reactive.Calc
+        def selected_batches():
+            batch = input[f"{prefix}_batch"]()
+            dilution = current_value(f"{prefix}_dilution")
+            sample = current_value(f"{prefix}_sample")
+            if not batch or dilution not in BATCH_DILUTIONS[batch] or sample not in samples:
+                return []
+            sexes = ["Male", "Female"] if sample == "Differential" else [sample]
+            return [f"Batch {batch} {sex} ({dilution})" for sex in sexes]
+
+        return selected_batches
+
+    rr_selected_batches = batch_selection("rr", ["Female", "Male", "Differential"])
+    # RNA-DNA and RNA Exploration run on a single sample, so no differential
+    dna_selected_batches = batch_selection("dna", ["Female", "Male"])
+    ex_selected_batches = batch_selection("ex", ["Female", "Male"])
 
     # ---------------------------------------------
     # Reactive calculation for RNA choices
     # ---------------------------------------------
     @reactive.Calc
     def rna_choices_calc():
-        selected_batches = input.batch_select()
+        selected_batches = rr_selected_batches()
 
         if not selected_batches:
-            return ["Choose batch(es) to select RNAs!"]
-
-        if len(selected_batches) > 2: 
-            return ["Too many batches selected!"]
+            return ["Choose a batch, dilution, and sample to select RNAs!"]
 
         rna_set = set()
         for batch in selected_batches:
-            batch_file = batch_to_file.get(batch)
+            batch_file = rna_rna_lists.get(batch)
             if batch_file and os.path.exists(batch_file):
                 with open(batch_file, "r") as f:
                     rnas = [line.strip() for line in f if line.strip()]
@@ -488,10 +536,10 @@ def server(input, output, session):
     # Run analysis in a background thread so other sessions stay responsive
     # -------------------------
     @reactive.extended_task
-    async def rna_rna_task(selected_rnas, selected_batches, min_abundance, progress):
+    async def rna_rna_task(selected_rnas, selected_batches, progress):
         return await asyncio.to_thread(
             rna_main, selected_rnas, selected_batches,
-            min_abundance=min_abundance, progress=progress,
+            progress=progress,
         )
 
     # -------------------------
@@ -500,12 +548,12 @@ def server(input, output, session):
     @reactive.effect
     @reactive.event(input.run_rna_rna)
     def run_rna_rna_analysis():
-        selected_batches = list(input.batch_select())
+        selected_batches = rr_selected_batches()
         selected_rnas = list(input.rna_select())
 
         # safety checks
-        if not selected_batches or not selected_rnas or len(selected_batches) > 2:
-            print("⚠️ Invalid input: must select 1–2 batches and at least one RNA.")
+        if not selected_batches or not selected_rnas:
+            print("⚠️ Invalid input: must choose a batch, dilution, sample, and at least one RNA.")
             return
         if rna_rna_task.status() == "running":
             ui.notification_show("An RNA–RNA analysis is already running.", duration=5)
@@ -513,13 +561,10 @@ def server(input, output, session):
 
         out_dir = "./figures"
         Path(out_dir).mkdir(exist_ok=True)
-        min_abundance = input.min_abundance()
-        if min_abundance is None:
-            min_abundance = 5
         print(f"▶ Running RNA–RNA analysis for batches: {selected_batches}")
 
         progress = start_progress(rna_rna_progress, "Starting RNA–RNA analysis")
-        rna_rna_task(selected_rnas, selected_batches, min_abundance, progress)
+        rna_rna_task(selected_rnas, selected_batches, progress)
 
     # -------------------------
     # When a run finishes: close the progress bar, surface warnings/errors
@@ -534,7 +579,7 @@ def server(input, output, session):
         if status == "success":
             if rna_rna_task.value.get().get("loess_fitted") is False:
                 ui.notification_show(
-                    "Too few RNA pairs are shared between the two batches to fit LOESS "
+                    "Too few RNA pairs are shared between the male and female samples to fit LOESS "
                     "normalization, so the differential matrix shows median-centered log2 "
                     "fold change.",
                     type="warning",
@@ -564,8 +609,8 @@ def server(input, output, session):
                 ui.div(
                     ui.tags.img(
                         src=f"data:image/png;base64,{result.get('batch1_img', '')}",
-                        width="600px",
-                        style="border:1px solid #ccc; border-radius:8px;"
+                        # Full size on wide screens, shrinks to fit the panel on narrow ones
+                        style="width:600px; max-width:100%; height:auto; border:1px solid #ccc; border-radius:8px;"
                     ),
                     style="display:flex; justify-content:center; align-items:center; margin-top:10px;"
                 )
@@ -580,8 +625,7 @@ def server(input, output, session):
                     ui.div(
                         ui.tags.img(
                             src=f"data:image/png;base64,{result.get('batch2_img', '')}",
-                            width="600px",
-                            style="border:1px solid #ccc; border-radius:8px;"
+                            style="width:600px; max-width:100%; height:auto; border:1px solid #ccc; border-radius:8px;"
                         ),
                         style="display:flex; justify-content:center; align-items:center; margin-top:10px;"
                     )
@@ -601,8 +645,7 @@ def server(input, output, session):
                         ui.div(
                             ui.tags.img(
                                 src=f"data:image/png;base64,{result['subtraction_img']}",
-                                width="1000px",
-                                style="border:1px solid #ccc; border-radius:8px;"
+                                style="width:1000px; max-width:100%; height:auto; border:1px solid #ccc; border-radius:8px;"
                             ),
                             style="display:flex; justify-content:center; align-items:center; margin-top:10px;"
                         )
@@ -613,25 +656,13 @@ def server(input, output, session):
 
         return ui.div(*content)
     
-    # --- Show warning if more than 1 batches selected ---
-    @output
-    @render.text
-    def batch_message_dna():
-        selected = input.batch_select_dna()
-        if len(selected) > 1:
-            return "⚠ You can only select 1 batch."
-        return ""
-
-    # --- Reactive calculation for RNA choices (union of selected batches) ---
+    # --- Reactive calculation for RNA choices in the selected sample ---
     @reactive.Calc
     def rna_choices_calc_dna():
-        selected_batches = input.batch_select_dna()
+        selected_batches = dna_selected_batches()
 
         if not selected_batches:
-            return ["Choose batch to select RNAs!"]
-
-        if len(selected_batches) > 1: 
-            return ["Too many batches selected!"]
+            return ["Choose a batch, dilution, and sample to select RNAs!"]
 
         rna_set = set()
         for batch in selected_batches:
@@ -667,11 +698,11 @@ def server(input, output, session):
     @reactive.effect
     @reactive.event(input.run_rna_dna)
     def run_rna_dna_analysis():
-        selected_batches = list(input.batch_select_dna())
+        selected_batches = dna_selected_batches()
         selected_rnas = list(input.rna_select_dna())
 
         if len(selected_batches) != 1:
-            ui.notification_show("Select exactly 1 batch.", type="warning", duration=6)
+            ui.notification_show("Choose a batch, dilution, and sample.", type="warning", duration=6)
             return
         if len(selected_rnas) < 2:
             ui.notification_show(
@@ -699,7 +730,7 @@ def server(input, output, session):
             skipped = rna_dna_task.value.get().get("skipped") or []
             if skipped:
                 ui.notification_show(
-                    "No RNA–DNA contacts in this batch for: " + ", ".join(skipped)
+                    "No RNA–DNA contacts in this sample for: " + ", ".join(skipped)
                     + ". They were left out of the comparison.",
                     type="warning", duration=None, id="rna_dna_skipped",
                 )
@@ -770,29 +801,17 @@ def server(input, output, session):
 
     from rna_explorer import run_rna_interaction
 
-    @output
-    @render.text
-    def batch_message_explore():
-        selected = input.batch_select_explore()
-        if len(selected) > 1:
-            return "⚠ You can only select 1 batch."
-        return ""
-
-
     @reactive.Calc
     def rna_choices_calc_explore():
-        selected_batches = input.batch_select_explore()
+        selected_batches = ex_selected_batches()
 
         if not selected_batches:
-            return ["Choose a batch first!"]
-
-        if len(selected_batches) > 1:
-            return ["Too many batches selected!"]
+            return ["Choose a batch, dilution, and sample first!"]
 
         rna_set = set()
 
         for batch in selected_batches:
-            batch_file = batch_to_file.get(batch)  # reuse existing mapping
+            batch_file = explore_lists.get(batch)
             if batch_file and os.path.exists(batch_file):
                 with open(batch_file, "r") as f:
                     rnas = [line.strip() for line in f if line.strip()]
@@ -824,13 +843,13 @@ def server(input, output, session):
     @reactive.effect
     @reactive.event(input.run_rna_explore)
     def run_rna_explore_analysis():
-        selected_batches = list(input.batch_select_explore())
+        selected_batches = ex_selected_batches()
         selected_rna = input.rna_select_explore()
 
         if len(selected_batches) != 1:
-            ui.notification_show("Select exactly 1 batch.", type="warning", duration=6)
+            ui.notification_show("Choose a batch, dilution, and sample.", type="warning", duration=6)
             return
-        if not selected_rna or selected_rna in ("Choose a batch first!", "Too many batches selected!"):
+        if not selected_rna or selected_rna == "Choose a batch, dilution, and sample first!":
             ui.notification_show("Select an RNA to explore.", type="warning", duration=6)
             return
         if rna_explore_task.status() == "running":

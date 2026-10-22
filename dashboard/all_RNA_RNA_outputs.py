@@ -82,49 +82,48 @@ def generate_rna_rna_matrix(batch, RNA_labels):
             ]
         return labels_for_annotation[annotation]
 
-    # Read cluster lines
-    with open(input_file, "r") as f:
-        lines = f.readlines()
-
     # Initialize matrix
     matrix = {label1: {label2: 0 for label2 in RNA_labels} for label1 in RNA_labels}
     abundance = defaultdict(int)
+    n_clusters = 0
 
-    for line in lines:
-        cluster = line.strip().split("\t")[1:]  # Skip barcode
-        labeled_reads = []
+    # Stream the cluster file line by line rather than loading it all into memory
+    with open(input_file, "r") as f:
+        for line in f:
+            n_clusters += 1
+            cluster = line.strip().split("\t")[1:]  # Skip barcode
+            labeled_reads = []
 
-        for read in cluster:
-            match = RPM_READ.match(read)
-            if not match:
-                continue  # DNA (DPM) reads are not RNAs
-            for label in labels_for(match.group(1)):
-                labeled_reads.append((label, read))
+            for read in cluster:
+                match = RPM_READ.match(read)
+                if not match:
+                    continue  # DNA (DPM) reads are not RNAs
+                for label in labels_for(match.group(1)):
+                    labeled_reads.append((label, read))
 
-        for label, read in labeled_reads:
-            abundance[label] += 1
+            for label, read in labeled_reads:
+                abundance[label] += 1
 
-        # Count unique unordered label pairs
-        for (label1, read1), (label2, read2) in combinations(labeled_reads, 2):
-            if read1 != read2:
-                if label1 != label2:
-                    matrix[label1][label2] += 1
-                    matrix[label2][label1] += 1
-                else:
-                    matrix[label1][label2] += 1
+            # Count unique unordered label pairs
+            for (label1, read1), (label2, read2) in combinations(labeled_reads, 2):
+                if read1 != read2:
+                    if label1 != label2:
+                        matrix[label1][label2] += 1
+                        matrix[label2][label1] += 1
+                    else:
+                        matrix[label1][label2] += 1
 
     # for label in RNA_labels:
     #     matrix[label][label] = 0
 
     df = pd.DataFrame(matrix).fillna(0).astype(int)
     abundance_df = pd.DataFrame.from_dict(abundance, orient='index')
-    print(abundance_df)
 
     elapsed = time.time() - start_time
     stats = {
         "batch": batch,
         "n_labels": len(RNA_labels),
-        "n_clusters": len(lines),
+        "n_clusters": n_clusters,
         "elapsed_sec": round(elapsed, 2),
     }
 
@@ -289,11 +288,16 @@ def plot_differential_heatmap(fc, imputed, title, batch1, batch2, cmap="RdBu"):
         ~one_batch & (np.abs(vals) >= log_fc_threshold), np.char.mod("%.2f", vals), ""
     )
 
-    fig = Figure(figsize=(10, 10))
+    # Constrained layout gives the colorbar its own row below the x-axis labels, so
+    # they never overlap however long the RNA names are; the colorbar sits in the
+    # middle 60% of the width
+    fig = Figure(figsize=(10, 10), layout="constrained")
+    grid = fig.add_gridspec(2, 3, height_ratios=[20, 1], width_ratios=[0.2, 0.6, 0.2])
     sns.set(font_scale=1)
     ax = sns.heatmap(
         fc,
-        ax=fig.subplots(),
+        ax=fig.add_subplot(grid[0, :]),
+        cbar_ax=fig.add_subplot(grid[1, 1]),
         mask=one_batch,  # masked cells are not drawn, so the axes background shows
         cmap=cmap,
         center=0,
@@ -307,7 +311,7 @@ def plot_differential_heatmap(fc, imputed, title, batch1, batch2, cmap="RdBu"):
         linewidths=0.5,
         linecolor="white",
         square=True,
-        cbar_kws={"orientation": "horizontal", "shrink": 0.6, "label": "log2 fold change"},
+        cbar_kws={"orientation": "horizontal", "label": "log2 fold change"},
     )
     # The scale is symmetric around 0, so the colormap midpoint is the neutral color
     colormap = ax.collections[0].cmap
@@ -321,7 +325,7 @@ def plot_differential_heatmap(fc, imputed, title, batch1, batch2, cmap="RdBu"):
     cbar.set_ticklabels([batch2, batch1])
 
     ax.set_title(title, fontsize=16, weight="bold", pad=20)
-    fig.tight_layout()
+    fig.draw_without_rendering()  # run the layout now so the axes size measured below is final
 
     # Dot in each one-batch cell, colored just inside that batch's end of the scale
     # (+1 = batch 1 = top of the colormap). Sized as a fraction of the cell width.
@@ -435,6 +439,7 @@ def run_rna_rna_plotting(RNA_labels, batch1, batch2=None, min_abundance=MIN_ABUN
     )
 
     result = {
+        "batch1": batch1,
         "batch1_matrix": log1,
         "batch1_img": img1_b64,
     }
@@ -469,6 +474,7 @@ def run_rna_rna_plotting(RNA_labels, batch1, batch2=None, min_abundance=MIN_ABUN
         )
 
         result.update({
+            "batch2": batch2,
             "batch2_matrix": log2,
             "batch2_img": img2_b64,
             "subtraction_matrix": df_sub,

@@ -1,5 +1,4 @@
 from shiny import App, ui, reactive, render
-import base64
 import io
 import random
 from datetime import date
@@ -8,15 +7,16 @@ from pathlib import Path
 import pandas as pd
 print("Python executable:", sys.executable)
 
-# Cropped copy of Fly-SPRITE_logo_v2.png with the empty transparent margin trimmed
-with open("img/Fly-SPRITE_logo_v2_cropped.png", "rb") as f:
-    logo_img = f.read()
-b64_img = base64.b64encode(logo_img).decode()
-
-# Cropped copy of rd_sprite_methods.png with its built-in white border trimmed
-with open("img/rd_sprite_methods_cropped.png", "rb") as f:
-    methods_img = f.read()
-methods_img = base64.b64encode(methods_img).decode()
+# Selectize options that keep the typed search after an RNA is picked, so the dropdown
+# stays on the matches instead of jumping back to the top of the full list. Runs in the
+# browser only; the search is forgotten when it is cleared or the box loses focus.
+KEEP_SEARCH_OPTIONS = {
+    "onType": ui.js_eval("function (query) { this.keptQuery = query; }"),
+    "onItemAdd": ui.js_eval(
+        "function () { if (this.keptQuery) { this.setTextboxValue(this.keptQuery); this.refreshOptions(true); } }"
+    ),
+    "onBlur": ui.js_eval("function () { this.keptQuery = ''; }"),
+}
 
 # Dilutions available in each batch, shared by the batch selection on every tab
 BATCH_DILUTIONS = {
@@ -113,7 +113,8 @@ app_ui = ui.page_fluid(
             ui.h1("Welcome to Fly-SPRITE!"),
             ui.div(
                 ui.tags.img(
-                    src=f"data:image/png;base64,{b64_img}",
+                    # Cropped copy of Fly-SPRITE_logo_v2.png with the empty transparent margin trimmed
+                    src="img/Fly-SPRITE_logo_v2_cropped.png",
                     style="width:478px; max-width:100%; height:auto;",  # native width is 821px
                 ),
                 style="text-align:center;"
@@ -125,7 +126,8 @@ app_ui = ui.page_fluid(
                 ui.layout_columns(
                     ui.div(
                         ui.tags.img(
-                            src=f"data:image/png;base64,{methods_img}",
+                            # Cropped copy of rd_sprite_methods.png with its built-in white border trimmed
+                            src="img/rd_sprite_methods_cropped.png",
                             style="width:100%; max-width:700px; height:auto;",
                         ),
                         style="text-align:center",
@@ -217,8 +219,8 @@ app_ui = ui.page_fluid(
             ui.p(
                 "Use the controls below to choose a batch, a dilution, and a sample, then your RNAs of interest. "
                 "Choose Female or Male for a single heatmap, or Differential to compare the male and female samples from the same batch and dilution. "
-                "Not every sample contains clusters for every RNA, so the list below will only populate with those found in at least one of the samples you've selected. "
-                "RNAs with fewer than 5 reads in a sample are left out of that sample's heatmap."
+                "The list below only shows RNAs with at least 5 reads in at least one of the samples you've selected. "
+                "In a differential, an RNA with fewer than 5 reads in one sample is left out of that sample's heatmap."
             ),
             ui.p(
                 "Each RNA pair's co-occurrence count across all clusters in a sample goes through ICE normalization, which balances the matrix so every RNA's total contacts are equal. "
@@ -307,7 +309,7 @@ app_ui = ui.page_fluid(
         ui.h3("Instructions"),
         ui.p(
             "Use the controls below to choose a batch, a dilution, and a sample (female or male), then one RNA of interest. "
-            "Not every sample contains clusters for every RNA, so the list below will only populate with those found in the selected sample."
+            "The list below only shows RNAs with at least 5 reads in the selected sample."
         ),
         ui.p(
             "The chosen sample's clusters are filtered for those containing your RNA (or, for an \"(ALL)\" selection, any of its copies), "
@@ -363,30 +365,40 @@ def server(input, output, session):
     rna_dir = "./clusters"  # folder where your RNA .txt files are stored
 
     # Map batch names to file paths using rna_dir
+    # Comments: RNAs in the filtered v2 list (>= 5 reads) / in the complete v2 list
     batch_to_file = {
-        "Batch 1 Male (2.5)": os.path.join(rna_dir, "EXP1_S2_2_5_RNAs.txt"),
-        "Batch 1 Male (5)": os.path.join(rna_dir, "EXP1_S2_5_RNAs.txt"),
-        "Batch 1 Male (ALL)": os.path.join(rna_dir, "EXP1_S2_ALL_RNAs.txt"),
-        "Batch 1 Female (2.5)": os.path.join(rna_dir, "EXP1_KC_2_5_RNAs.txt"),
-        "Batch 1 Female (5)": os.path.join(rna_dir, "EXP1_KC_5_RNAs.txt"),
-        "Batch 1 Female (ALL)": os.path.join(rna_dir, "EXP1_KC_ALL_RNAs.txt"),
-        "Batch 2 Male (5)": os.path.join(rna_dir, "EXP2_S2_5_RNAs.txt"),
-        "Batch 2 Male (10)": os.path.join(rna_dir, "EXP2_S2_10_RNAs.txt"),
-        "Batch 2 Male (ALL)": os.path.join(rna_dir, "EXP2_S2_ALL_RNAs.txt"),
-        "Batch 2 Female (5)": os.path.join(rna_dir, "EXP2_KC_5_RNAs.txt"),
-        "Batch 2 Female (10)": os.path.join(rna_dir, "EXP2_KC_10_RNAs.txt"),
-        "Batch 2 Female (ALL)": os.path.join(rna_dir, "EXP2_KC_ALL_RNAs.txt")
+        "Batch 1 Male (2.5)": os.path.join(rna_dir, "EXP1_S2_2_5_RNAs.txt"),     # 549 / 2371
+        "Batch 1 Male (5)": os.path.join(rna_dir, "EXP1_S2_5_RNAs.txt"),         # 430 / 1786
+        "Batch 1 Male (ALL)": os.path.join(rna_dir, "EXP1_S2_ALL_RNAs.txt"),     # 768 / 2939
+        "Batch 1 Female (2.5)": os.path.join(rna_dir, "EXP1_KC_2_5_RNAs.txt"),   # 414 / 2210
+        "Batch 1 Female (5)": os.path.join(rna_dir, "EXP1_KC_5_RNAs.txt"),       # 258 / 1113
+        "Batch 1 Female (ALL)": os.path.join(rna_dir, "EXP1_KC_ALL_RNAs.txt"),   # 504 / 2545
+        "Batch 2 Male (5)": os.path.join(rna_dir, "EXP2_S2_5_RNAs.txt"),         # 435 / 2487
+        "Batch 2 Male (10)": os.path.join(rna_dir, "EXP2_S2_10_RNAs.txt"),       # 838 / 3638
+        "Batch 2 Male (ALL)": os.path.join(rna_dir, "EXP2_S2_ALL_RNAs.txt"),     # 1141 / 4217
+        "Batch 2 Female (5)": os.path.join(rna_dir, "EXP2_KC_5_RNAs.txt"),       # 270 / 1907
+        "Batch 2 Female (10)": os.path.join(rna_dir, "EXP2_KC_10_RNAs.txt"),     # 231 / 1813
+        "Batch 2 Female (ALL)": os.path.join(rna_dir, "EXP2_KC_ALL_RNAs.txt")    # 448 / 2750
     }
 
-    # v2 RNA lists built by clusters/extract_RNAs_v2.py (the originals above are untouched)
-    batch_to_file_v2 = {
-        batch: os.path.join(rna_dir, "RNA_lists_v2", os.path.basename(path).replace("_RNAs.txt", "_RNAs_v2.txt"))
-        for batch, path in batch_to_file.items()
-    }
-    # RNA lists offered on the RNA-RNA tab; set to batch_to_file to use the original lists
-    rna_rna_lists = batch_to_file_v2
-    # RNA lists offered on the RNA Exploration tab; set to batch_to_file to use the original lists
-    explore_lists = batch_to_file_v2
+    def v2_lists(suffix):
+        """Paths of the v2 lists in clusters/RNA_lists_v2 with this file suffix."""
+        return {
+            batch: os.path.join(rna_dir, "RNA_lists_v2", os.path.basename(path).replace("_RNAs.txt", suffix))
+            for batch, path in batch_to_file.items()
+        }
+
+    # v2 RNA lists (the originals above are untouched):
+    # complete lists built by clusters/extract_RNAs_v2.py
+    batch_to_file_v2 = v2_lists("_RNAs_v2.txt")
+    # the same lists with only RNAs having at least 5 reads, from clusters/filter_RNAs_v2.py
+    batch_to_file_v2_min5 = v2_lists("_RNAs_v2_min5reads.txt")
+
+    # RNA lists offered on the RNA-RNA tab. Set to batch_to_file_v2 for the complete
+    # v2 lists, or batch_to_file for the original lists.
+    rna_rna_lists = batch_to_file_v2_min5
+    # RNA lists offered on the RNA Exploration tab (same choices as above)
+    explore_lists = batch_to_file_v2_min5
 
     batch_to_file_dna = {
         "Batch 1 Male (2.5)": os.path.join(rna_dir, "EXP1_S2_2_5_RNA_DNA.txt"),
@@ -493,10 +505,11 @@ def server(input, output, session):
             "rna_select",
             "Select RNAs:",
             choices=choices,  # list of strings
-            multiple=True
+            multiple=True,
+            options=KEEP_SEARCH_OPTIONS,
         )
 
-    from all_RNA_RNA_outputs import main as rna_main  # import your integrated script
+    from all_RNA_RNA_outputs import main as rna_main, batch_sex  # import your integrated script
     import os
     import asyncio
     from pathlib import Path
@@ -559,8 +572,6 @@ def server(input, output, session):
             ui.notification_show("An RNA–RNA analysis is already running.", duration=5)
             return
 
-        out_dir = "./figures"
-        Path(out_dir).mkdir(exist_ok=True)
         print(f"▶ Running RNA–RNA analysis for batches: {selected_batches}")
 
         progress = start_progress(rna_rna_progress, "Starting RNA–RNA analysis")
@@ -602,10 +613,10 @@ def server(input, output, session):
         # Detect number of batches based on what result contains
         has_batch2 = "batch2_img" in result and result["batch2_img"]
 
-        # Always render Heatmap 1
+        # Always render the first heatmap (the male one in a differential)
         panels = [
             ui.panel_well(
-                ui.h4("Heatmap 1"),
+                ui.h4(f"{batch_sex(result['batch1'])} Heatmap"),
                 ui.div(
                     ui.tags.img(
                         src=f"data:image/png;base64,{result.get('batch1_img', '')}",
@@ -617,11 +628,11 @@ def server(input, output, session):
             )
         ]
 
-        # Add Heatmap 2 if present
+        # Add the second heatmap if present
         if has_batch2:
             panels.append(
                 ui.panel_well(
-                    ui.h4("Heatmap 2"),
+                    ui.h4(f"{batch_sex(result['batch2'])} Heatmap"),
                     ui.div(
                         ui.tags.img(
                             src=f"data:image/png;base64,{result.get('batch2_img', '')}",
@@ -682,7 +693,8 @@ def server(input, output, session):
             "rna_select_dna",
             "Select RNAs:",
             choices=choices,
-            multiple=True
+            multiple=True,
+            options=KEEP_SEARCH_OPTIONS,
         )
     
     from all_RNA_DNA_outputs import run_rna_dna_pipeline
@@ -924,7 +936,8 @@ def server(input, output, session):
             ui.update_navs("tab", selected=tab)
 
 
-app = App(app_ui, server)
+# Images are served as static files (cached by the browser) rather than embedded in the page
+app = App(app_ui, server, static_assets={"/img": Path(__file__).parent / "img"})
 
 if __name__ == "__main__":
     import shiny

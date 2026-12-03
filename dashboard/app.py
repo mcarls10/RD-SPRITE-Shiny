@@ -144,7 +144,7 @@ app_ui = ui.page_fluid(
                              "By analyzing these clusters, we can better understand how the three-dimensional conformation of the ", ui.em("Drosophila "),
                              "genome impacts cellular processes and shapes functional processes.") ,
                         ui.br(),
-                        ui.p("Find our manuscript ", ui.a("here", href="https://www.biorxiv.org/content/10.64898/2026.08.02.742296v1", target="_blank"),
+                        ui.p("Find our manuscript ", ui.a("here", href="https://www.biorxiv.org/content/10.64898/2026.08.02.742296v2", target="_blank"),
                              " for more information about all experimental and computational materials and methods."),
                         ui.p(
                             "This RD-SPRITE data was processed using the processing pipeline found ",
@@ -235,7 +235,7 @@ app_ui = ui.page_fluid(
             ui.p("We recommend samples from",
                  ui.strong(" Batch 1 "),
                  "for RNA-RNA contact matrices due to superior read depth. For more information about each dataset, please see the Getting Started tab and Supplemental Figure 4 from our ",
-                 ui.a("manuscript.", href="https://www.biorxiv.org/content/10.64898/2026.08.02.742296v1", target="_blank"))
+                 ui.a("manuscript.", href="https://www.biorxiv.org/content/10.64898/2026.08.02.742296v2", target="_blank"))
         ),
 
         ui.br(),
@@ -348,7 +348,7 @@ app_ui = ui.page_fluid(
         ui.nav_menu(
             "More info:",
             ui.nav_control(
-                ui.a("Paper", href="https://www.biorxiv.org/content/10.64898/2026.08.02.742296v1", target="_blank")
+                ui.a("Paper", href="https://www.biorxiv.org/content/10.64898/2026.08.02.742296v2", target="_blank")
             ),
             ui.nav_control(
                 ui.a("Github", href="https://github.com/mcarls10/RD-SPRITE-Shiny", target="_blank")

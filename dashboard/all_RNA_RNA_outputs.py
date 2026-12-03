@@ -9,7 +9,7 @@ import base64
 from itertools import combinations
 from collections import defaultdict
 from cooltools.lib.numutils import iterative_correction_symmetric
-from scipy.cluster.hierarchy import linkage, leaves_list
+from scipy.cluster.hierarchy import linkage, leaves_list, optimal_leaf_ordering
 from scipy.spatial.distance import pdist
 from skmisc.loess import loess
 from clusters.extract_RNAs_v2 import RPM_READ, annotation_names, label_matches_read
@@ -158,10 +158,16 @@ def rna_rna_processing(batch_name, RNA_labels, df_matrix, abundance_df, min_abun
     if df_matrix.shape[0] == 0:
         raise ValueError(f"No RNAs passed abundance filter in {batch_name}")
 
-    # ICE normalization
-    normed = iterative_correction_symmetric(np.array(df_matrix))
+    # ICE normalization, with self-pairs zeroed beforehand as in the make_matrix
+    # notebook. Counts must be float: ICE divides in place, so an integer array is
+    # truncated at every iteration and most cells end up 0.
+    counts = df_matrix.astype(float).mask(np.eye(len(df_matrix), dtype=bool), 0.0)
+    normed = iterative_correction_symmetric(counts.to_numpy())
     df_norm = pd.DataFrame(normed[0], index=df_matrix.index, columns=df_matrix.columns)
-    max_value = df_norm.max().max() 
+    max_value = df_norm.max().max()
+
+    # The individual heatmap and the differential use the same zero-diagonal matrix
+    df_norm_diff = df_norm
 
     # Log normalization
     df_log = np.log1p(df_norm)
@@ -169,7 +175,7 @@ def rna_rna_processing(batch_name, RNA_labels, df_matrix, abundance_df, min_abun
     log_min = df_log.min().min()
     log_max = df_log.max().max()
 
-    return active_labels, df_norm, df_log, max_value, log_min, log_max
+    return active_labels, df_norm, df_log, max_value, log_min, log_max, df_norm_diff
 
 
 def match_labels(df1, df2, labels1, labels2):
@@ -186,9 +192,9 @@ def match_labels(df1, df2, labels1, labels2):
 
 MIN_ABUNDANCE = 5  # RNAs with fewer reads than this in a sample are left out of its matrix
 FC_THRESHOLD = 2  # fold enrichment between batches that gets a numeric label
-PSEUDOCOUNT = 1   # prevents log(0)
-MIN_LOESS_PAIRS = 10       # fewer shared pairs than this falls back to median-centering
+MIN_LOESS_PAIRS = 20       # fewer shared pairs than this falls back to median-centering (as in the notebook)
 MIN_LOESS_DISTINCT_A = 4   # LOESS also needs this many distinct average-signal values
+MIN_ONE_SIDED = 1.0  # one-batch pairs below this ICE value are too weak to mark (as in the notebook)
 DOT_SIZE = 0.2  # diameter of the dot marking one-batch pairs, as a fraction of the cell width
 DOT_COLOR_INSET = 0.1  # how far in from each end of the colormap (0-0.5) the dot colors are taken
 
@@ -207,11 +213,12 @@ def differential_matrix(df1, df2):
     LOESS-normalized log2 fold change (batch1 / batch2) for each RNA pair.
 
     df1 and df2 are ICE-normalized matrices over the same labels. Pairs seen in
-    only one batch are not computed: they are pinned 1 beyond the observed
-    range and flagged in the returned `imputed` matrix (+1 only in batch 1,
-    -1 only in batch 2, 0 otherwise). `loess_fitted` is False
-    when there were too few shared pairs and median-centered log2 fold change
-    was used instead.
+    only one batch are not computed: those with at least MIN_ONE_SIDED in that
+    batch are pinned 1 beyond the observed range and flagged in the returned
+    `imputed` matrix (+1 only in batch 1, -1 only in batch 2, 0 otherwise);
+    weaker ones are left at 0, like pairs seen in neither batch. `loess_fitted`
+    is False when there were too few shared pairs and median-centered log2 fold
+    change was used instead.
     """
     labels = list(df1.index)
 
@@ -227,14 +234,18 @@ def differential_matrix(df1, df2):
     ).fillna(0)
 
     both = (df["count_cond1"] > 0) & (df["count_cond2"] > 0)
-    only_cond1 = (df["count_cond1"] > 0) & (df["count_cond2"] == 0)
-    only_cond2 = (df["count_cond1"] == 0) & (df["count_cond2"] > 0)
+    # One-batch pairs are only marked when the signal there is substantial
+    only_cond1 = (df["count_cond1"] >= MIN_ONE_SIDED) & (df["count_cond2"] == 0)
+    only_cond2 = (df["count_cond1"] == 0) & (df["count_cond2"] >= MIN_ONE_SIDED)
+    weak = ((df["count_cond1"] == 0) | (df["count_cond2"] == 0)) & ~only_cond1 & ~only_cond2
     print(f"RNA pairs: {both.sum()} in both, {only_cond1.sum()} only in batch 1, "
-          f"{only_cond2.sum()} only in batch 2")
+          f"{only_cond2.sum()} only in batch 2, {weak.sum()} one-batch pairs too weak to mark")
 
-    # M = log2 fold change, A = average signal; normalize only on shared pairs
-    c1 = df.loc[both, "count_cond1"] + PSEUDOCOUNT
-    c2 = df.loc[both, "count_cond2"] + PSEUDOCOUNT
+    # M = log2 fold change, A = average signal; normalize only on shared pairs.
+    # No pseudocount: shared pairs are nonzero in both batches, and adding one would
+    # shrink fold changes (this matches the differential notebook)
+    c1 = df.loc[both, "count_cond1"]
+    c2 = df.loc[both, "count_cond2"]
     M = np.log2(c1 / c2)
     A = 0.5 * np.log2(c1 * c2)
 
@@ -273,6 +284,25 @@ def differential_matrix(df1, df2):
     return fc, imputed, loess_fitted
 
 
+def differential_cluster_order(fc, imputed):
+    """
+    RNA order from hierarchically clustering the differential: average linkage on
+    correlation between RNAs' fold-change profiles, with optimal leaf ordering so
+    similar RNAs sit next to each other. One-batch placeholder values are not fold
+    changes, so they count as 0 here.
+    """
+    labels = list(fc.index)
+    if len(labels) < 3:
+        return labels
+    profiles = fc.mask(imputed != 0, 0.0).to_numpy()
+    distances = pdist(profiles, metric="correlation")
+    # Correlation is undefined for an RNA with no fold changes; treat it as unrelated
+    finite = distances[np.isfinite(distances)]
+    distances = np.nan_to_num(distances, nan=finite.max() if finite.size else 1.0)
+    tree = optimal_leaf_ordering(linkage(distances, method="average"), distances)
+    return [labels[i] for i in leaves_list(tree)]
+
+
 def plot_differential_heatmap(fc, imputed, title, batch1, batch2, cmap="RdBu"):
     """
     Heatmap of log2 fold change. Cells beyond +/-log2(FC_THRESHOLD) show their
@@ -280,10 +310,13 @@ def plot_differential_heatmap(fc, imputed, title, batch1, batch2, cmap="RdBu"):
     with a dot in a color near that batch's end of the scale.
     """
     log_fc_threshold = np.log2(FC_THRESHOLD)
-    abs_max = np.abs(fc.values).max() or 1.0
 
     vals = fc.values
     one_batch = imputed.values != 0
+    # Symmetric scale set by measured fold changes only; one-batch pairs hold
+    # placeholder values (drawn as dots) that would otherwise stretch the scale
+    measured = np.abs(vals[~one_batch])
+    abs_max = (measured.max() if measured.size else 0) or 1.0
     annot = np.where(
         ~one_batch & (np.abs(vals) >= log_fc_threshold), np.char.mod("%.2f", vals), ""
     )
@@ -349,9 +382,17 @@ def plot_differential_heatmap(fc, imputed, title, batch1, batch2, cmap="RdBu"):
 
 
 def plot_heatmap(df, title, vmin=None, vmax=None,
-                 xticklabels=None, yticklabels=None, colorbar_label=None, cmap="coolwarm", center_zero=False, sub_label_1=None, sub_label_2=None):
-    #hierarchical clustering
-    if df.shape[0] > 1 and df.shape[1] > 1:
+                 xticklabels=None, yticklabels=None, colorbar_label=None, cmap="coolwarm", center_zero=False, sub_label_1=None, sub_label_2=None,
+                 order=None):
+    # A given order (e.g. the differential's) is used as is; otherwise rows and
+    # columns are ordered by hierarchical clustering
+    if order is not None:
+        df = df.loc[order, order]
+        if xticklabels is not None:
+            xticklabels = list(df.columns)
+        if yticklabels is not None:
+            yticklabels = list(df.index)
+    elif df.shape[0] > 1 and df.shape[1] > 1:
         
         epsilon = 1e-6
         df_scaled = 1/(df + epsilon)
@@ -425,46 +466,57 @@ def run_rna_rna_plotting(RNA_labels, batch1, batch2=None, min_abundance=MIN_ABUN
             batch1, batch2 = batch2, batch1
     report(0, f"Counting RNA pairs in {batch1}")
     df1, abundance1, stats1 = generate_rna_rna_matrix(batch1, RNA_labels)
-    labels1, norm1, log1, max1, min1, max1_log = rna_rna_processing(batch1, RNA_labels, df1, abundance1, min_abundance)
+    labels1, norm1, log1, max1, min1, max1_log, diff_norm1 = rna_rna_processing(batch1, RNA_labels, df1, abundance1, min_abundance)
     cmap1 = "Blues" if batch_sex(batch1) == "Male" else "Reds"
-    report(1, f"Drawing heatmap for {batch1}")
-    img1_b64 = plot_heatmap(
-        norm1,
-        title=f"RNA-RNA Interactions {batch1}",
-        vmin=0,
-        vmax=max1,
-        xticklabels=labels1,
-        yticklabels=labels1,
-        cmap=cmap1
-    )
+
+    def draw_heatmap(norm, batch, vmax, labels, cmap, order=None):
+        return plot_heatmap(
+            norm,
+            title=f"RNA-RNA Interactions {batch}",
+            vmin=0,
+            vmax=vmax,
+            xticklabels=labels,
+            yticklabels=labels,
+            cmap=cmap,
+            order=order,
+        )
 
     result = {
         "batch1": batch1,
         "batch1_matrix": log1,
-        "batch1_img": img1_b64,
     }
 
+    if not batch2:
+        # Single batch: no differential to take an order from, so cluster
+        report(1, f"Drawing heatmap for {batch1}")
+        result["batch1_img"] = draw_heatmap(norm1, batch1, max1, labels1, cmap1)
+
     if batch2:
-        report(2, f"Counting RNA pairs in {batch2}")
+        report(1, f"Counting RNA pairs in {batch2}")
         df2, abundance2, stats2 = generate_rna_rna_matrix(batch2, RNA_labels)
-        labels2, norm2, log2, max2, min2, max2_log = rna_rna_processing(batch2, RNA_labels, df2, abundance2, min_abundance)
+        labels2, norm2, log2, max2, min2, max2_log, diff_norm2 = rna_rna_processing(batch2, RNA_labels, df2, abundance2, min_abundance)
         cmap2 = "Blues" if batch_sex(batch2) == "Male" else "Reds"
 
-        report(3, "Computing differential interactions (LOESS)")
-        shared_labels, shared1, shared2 = match_labels(norm1, norm2, labels1, labels2)
+        report(2, "Computing differential interactions (LOESS)")
+        shared_labels, shared1, shared2 = match_labels(diff_norm1, diff_norm2, labels1, labels2)
         df_sub, imputed, loess_fitted = differential_matrix(shared1, shared2)
 
-        report(4, "Drawing heatmap and differential matrix")
-        img2_b64 = plot_heatmap(
-            norm2,
-            title=f"RNA-RNA Interactions {batch2}",
-            vmin=0,
-            vmax=max2,
-            xticklabels=labels2,
-            yticklabels=labels2,
-            cmap=cmap2
-        )
+        # Cluster the differential, and give the individual heatmaps the same order so
+        # each shared RNA sits in the same place in all three plots; RNAs in only one
+        # batch go at the end
+        cluster_order = differential_cluster_order(df_sub, imputed)
+        df_sub = df_sub.loc[cluster_order, cluster_order]
+        imputed = imputed.loc[cluster_order, cluster_order]
 
+        def differential_order(labels):
+            shared = set(cluster_order)
+            return cluster_order + sorted(label for label in labels if label not in shared)
+
+        report(3, "Drawing individual heatmaps")
+        result["batch1_img"] = draw_heatmap(norm1, batch1, max1, labels1, cmap1, differential_order(labels1))
+        img2_b64 = draw_heatmap(norm2, batch2, max2, labels2, cmap2, differential_order(labels2))
+
+        report(4, "Drawing differential matrix")
         img_sub_b64 = plot_differential_heatmap(
             df_sub,
             imputed,
